@@ -2,16 +2,15 @@
 
 import { useState, useRef, useEffect, useCallback } from 'react';
 import {
+  signInWithCustomToken,
   RecaptchaVerifier,
   signInWithPhoneNumber,
   ConfirmationResult,
 } from 'firebase/auth';
 import { auth } from '@/lib/firebase/client';
 import { useAuth } from '@/hooks/useAuth';
-import MenuBookRoundedIcon from '@mui/icons-material/MenuBookRounded';
 import ErrorOutlineRoundedIcon from '@mui/icons-material/ErrorOutlineRounded';
 import SmsRoundedIcon from '@mui/icons-material/SmsRounded';
-import BoltRoundedIcon from '@mui/icons-material/BoltRounded';
 import LockOpenRoundedIcon from '@mui/icons-material/LockOpenRounded';
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
 
@@ -24,10 +23,12 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
   const [step, setStep] = useState<'phone' | 'otp'>('phone');
+  const [useTwilio, setUseTwilio] = useState(true);
   const [confirmation, setConfirmation] = useState<ConfirmationResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadingGoogle, setLoadingGoogle] = useState(false);
   const [error, setError] = useState('');
+  const [infoMessage, setInfoMessage] = useState('');
 
   const recaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null);
   const phoneInputRef = useRef<HTMLInputElement>(null);
@@ -55,7 +56,6 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
   }, []);
 
   const getOrCreateVerifier = useCallback(() => {
-    // 1. Clear any existing instance
     if (recaptchaVerifierRef.current) {
       try {
         recaptchaVerifierRef.current.clear();
@@ -63,7 +63,6 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
       recaptchaVerifierRef.current = null;
     }
 
-    // 2. Recreate a clean container element to avoid grecaptcha caching in the DOM node
     if (typeof window !== 'undefined') {
       const oldContainer = document.getElementById('recaptcha-container');
       if (oldContainer && oldContainer.parentNode) {
@@ -74,7 +73,6 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
       }
     }
 
-    // 3. Create fresh RecaptchaVerifier instance
     const verifier = new RecaptchaVerifier(auth, 'recaptcha-container', {
       size: 'invisible',
       callback: () => {},
@@ -101,6 +99,39 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
 
     setLoading(true);
     setError('');
+    setInfoMessage('');
+
+    // Strategy 1: Primary Twilio Gateway (No Google Cloud Billing requirement)
+    if (useTwilio) {
+      try {
+        const res = await fetch('/api/auth/otp/send', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ phone: `+91${cleanPhone}` }),
+        });
+        const data = await res.json();
+
+        if (!res.ok) {
+          throw new Error(data.error || 'Failed to send OTP via Twilio');
+        }
+
+        if (data.devOtp) {
+          setInfoMessage(`Test OTP: ${data.devOtp}`);
+        } else {
+          setInfoMessage('SMS OTP sent via Twilio! Please check your mobile inbox.');
+        }
+
+        setStep('otp');
+        setLoading(false);
+        return;
+      } catch (twilioErr: any) {
+        console.warn('Twilio send failed, attempting Firebase fallback:', twilioErr?.message);
+        // Fallback to Firebase Phone Auth if Twilio credentials not set
+        setUseTwilio(false);
+      }
+    }
+
+    // Strategy 2: Firebase Phone Auth fallback
     try {
       const verifier = getOrCreateVerifier();
       const result = await signInWithPhoneNumber(auth, `+91${cleanPhone}`, verifier);
@@ -114,18 +145,13 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
         recaptchaVerifierRef.current = null;
       }
       const msg = err instanceof Error ? err.message : 'OTP send failed';
-      if (msg.includes('quota') || msg.includes('too-many-requests')) {
-        setError('SMS quota exceeded on test project. Please use Instant Dev Mode below.');
-      } else {
-        setError(msg);
-      }
+      setError(msg);
     } finally {
       setLoading(false);
     }
   };
 
   const verifyOtp = async () => {
-    if (!confirmation) return;
     const cleanOtp = otp.replace(/\D/g, '');
     if (cleanOtp.length !== 6) {
       setError('Please enter the 6-digit OTP');
@@ -134,12 +160,51 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
 
     setLoading(true);
     setError('');
-    try {
-      await confirmation.confirm(cleanOtp);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'OTP verification failed. Check code and retry.');
-    } finally {
-      setLoading(false);
+
+    // Strategy 1: Verify via Twilio server route
+    if (useTwilio || !confirmation) {
+      try {
+        const res = await fetch('/api/auth/otp/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            phone: `+91${phone.replace(/\D/g, '')}`,
+            otp: cleanOtp,
+          }),
+        });
+
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || 'Invalid OTP code');
+        }
+
+        // If custom token returned from Firebase Admin, sign in to Firebase client
+        if (data.customToken) {
+          await signInWithCustomToken(auth, data.customToken);
+        } else if (data.user) {
+          // Direct login state fallback
+          localStorage.setItem('khatabol_auth_user', JSON.stringify(data.user));
+          window.location.reload();
+        }
+        return;
+      } catch (twVerifyErr: any) {
+        if (!confirmation) {
+          setError(twVerifyErr?.message || 'OTP verification failed');
+          setLoading(false);
+          return;
+        }
+      }
+    }
+
+    // Strategy 2: Verify via Firebase confirmation result
+    if (confirmation) {
+      try {
+        await confirmation.confirm(cleanOtp);
+      } catch (err: unknown) {
+        setError(err instanceof Error ? err.message : 'OTP verification failed. Check code and retry.');
+      } finally {
+        setLoading(false);
+      }
     }
   };
 
@@ -164,7 +229,7 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
       {/* Background ambient lighting glows */}
       <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-white/5 rounded-full blur-[120px] pointer-events-none" />
 
-      {/* Main Authentication Glass Card (Responsive on Mobile & Desktop) */}
+      {/* Main Authentication Glass Card */}
       <div className="glass-surface border border-white/20 rounded-3xl shadow-2xl p-6 sm:p-8 md:p-10 w-full max-w-sm sm:max-w-md lg:max-w-lg relative z-10 backdrop-blur-2xl">
         {onBackToLanding && (
           <button
@@ -227,7 +292,7 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
                     d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
                   />
                 </svg>
-                <span>Continue with Google</span>
+                <span>Continue with Google & Contacts</span>
               </>
             )}
           </button>
@@ -235,7 +300,7 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
           <div className="flex items-center gap-3 my-4">
             <span className="flex-1 h-px bg-white/15" />
             <span className="text-[10px] font-bold uppercase tracking-widest text-white/50">
-              or use phone number
+              or mobile OTP login
             </span>
             <span className="flex-1 h-px bg-white/15" />
           </div>
@@ -288,7 +353,7 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
               className="w-full bg-white/15 hover:bg-white/25 text-white font-black py-4 rounded-2xl border border-white/20 active:scale-98 transition disabled:opacity-40 text-sm flex items-center justify-center gap-2 cursor-pointer"
             >
               <SmsRoundedIcon sx={{ fontSize: 18 }} />
-              <span>{loading ? 'Sending OTP via SMS...' : 'Send OTP via SMS'}</span>
+              <span>{loading ? 'Sending SMS OTP...' : 'Send OTP via SMS'}</span>
             </button>
           </div>
         ) : (
@@ -316,6 +381,12 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
               />
             </div>
 
+            {infoMessage && (
+              <div className="p-3 rounded-xl bg-emerald-950/60 border border-emerald-500/40 text-emerald-200 text-xs font-medium">
+                {infoMessage}
+              </div>
+            )}
+
             {error && (
               <div className="p-3.5 rounded-2xl bg-rose-950/60 border border-rose-500/40 text-rose-200 font-bold text-xs flex items-start gap-2">
                 <ErrorOutlineRoundedIcon sx={{ fontSize: 16 }} className="text-rose-400 shrink-0 mt-0.5" />
@@ -336,8 +407,9 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
               onClick={() => {
                 setStep('phone');
                 setError('');
+                setInfoMessage('');
               }}
-              className="w-full text-xs text-white/70 hover:text-white transition py-1.5 font-bold flex items-center justify-center gap-1.5"
+              className="w-full text-xs text-white/70 hover:text-white transition py-1.5 font-bold flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <ArrowBackRoundedIcon sx={{ fontSize: 16 }} />
               <span>Change Phone Number</span>
@@ -345,7 +417,7 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
           </div>
         )}
 
-        {/* Firebase invisible ReCAPTCHA container */}
+        {/* Firebase invisible ReCAPTCHA container for fallback */}
         <div id="recaptcha-container" className="my-0 p-0" />
       </div>
     </div>

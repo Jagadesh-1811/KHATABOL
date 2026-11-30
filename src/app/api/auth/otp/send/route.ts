@@ -1,0 +1,75 @@
+import { NextRequest, NextResponse } from 'next/server';
+import twilio from 'twilio';
+
+// In-memory OTP storage with TTL fallback (or can use Firestore in production)
+// Key: normalized phone (e.g. +919876543210), Value: { otp, expiresAt }
+declare global {
+  // eslint-disable-next-line no-var
+  var __khatabol_otp_store: Map<string, { otp: string; expiresAt: number }> | undefined;
+}
+
+const otpStore = global.__khatabol_otp_store || new Map<string, { otp: string; expiresAt: number }>();
+if (process.env.NODE_ENV !== 'production') {
+  global.__khatabol_otp_store = otpStore;
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const { phone } = await req.json();
+
+    if (!phone || typeof phone !== 'string') {
+      return NextResponse.json({ error: 'Phone number is required' }, { status: 400 });
+    }
+
+    // Normalize phone number (strip whitespace, ensure + prefix)
+    let normalizedPhone = phone.trim().replace(/[\s-]/g, '');
+    if (!normalizedPhone.startsWith('+')) {
+      if (normalizedPhone.length === 10) {
+        normalizedPhone = `+91${normalizedPhone}`;
+      } else {
+        normalizedPhone = `+${normalizedPhone}`;
+      }
+    }
+
+    // Generate secure 6-digit OTP
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const expiresAt = Date.now() + 5 * 60 * 1000; // 5 minutes validity
+
+    // Store OTP in cache
+    otpStore.set(normalizedPhone, { otp, expiresAt });
+
+    const accountSid = process.env.TWILIO_ACCOUNT_SID;
+    const authToken = process.env.TWILIO_AUTH_TOKEN;
+    const twilioNumber = process.env.TWILIO_PHONE_NUMBER || '+17372508034';
+
+    if (!accountSid || !authToken) {
+      console.warn('Twilio credentials not configured in environment. Using development simulated OTP:', otp);
+      return NextResponse.json({
+        success: true,
+        message: 'OTP generated (Simulated - configure Twilio in .env for live SMS)',
+        devOtp: process.env.NODE_ENV !== 'production' ? otp : undefined,
+      });
+    }
+
+    // Initialize Twilio client
+    const client = twilio(accountSid, authToken);
+
+    const message = await client.messages.create({
+      body: `☕ Khatabol: Your login OTP is ${otp}. Valid for 5 minutes. Do not share this code.`,
+      from: twilioNumber,
+      to: normalizedPhone,
+    });
+
+    return NextResponse.json({
+      success: true,
+      messageId: message.sid,
+      message: 'OTP sent successfully to your mobile number',
+    });
+  } catch (error: any) {
+    console.error('Twilio OTP send error:', error);
+    return NextResponse.json(
+      { error: error.message || 'Failed to send OTP via Twilio' },
+      { status: 500 }
+    );
+  }
+}
