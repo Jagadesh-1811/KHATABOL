@@ -1,36 +1,80 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# 🎙️ KHATABOL (Voice Khata OS)
 
-## Getting Started
+> **Apna Hisaab, Apni Awaaz** — Next-Gen Voice-Driven Multi-Lingual Accounting OS designed for India's 65M+ MSMEs, Kirana stores, and Chai Tapris. Built for rapid, zero-friction transaction recording via Sarvam AI, Wispr Flow waveforms, real-time Firebase syncing, and automated WhatsApp reminders.
 
-First, run the development server:
+---
 
+## 🌟 Key Features
+
+- **🗣️ Natural Voice Accounting**: Speak in **Telugu, Hindi, or English** (e.g. *"Ramesh gave 500 rupees for tea"*, *"శ్రీను కి 200 బాకీ"*).
+- **⚡ Real-Time Intent & Extraction**: Powered by **Sarvam AI STT & Multi-Action Router** to automatically parse amount, customer/supplier name, debit/credit (`Lena` / `Dena`), and notes.
+- **✨ Wispr Flow Integration**: Streaming speech animation, interactive live voice visualizer, and authentic Wispr Flow voice mark lockup.
+- **📱 PWA & Offline Support**: Progressive Web App with service worker, dynamic manifest, and desktop/mobile notification triggers.
+- **🔐 Secure Firebase Auth & Real-Time Sync**: Real-time Firestore ledger, Google OAuth + Phone authentication with phone-number masking and PIN protection.
+- **💬 WhatsApp Reminders & UPI**: One-tap auto-generated payment links and ledger summaries sent directly to customers.
+- **🐳 One-Command Docker Setup**: Fully containerized with multi-stage Next.js Turbopack runner.
+
+---
+
+## 🚀 Quick Start with Docker
+
+Start the entire stack with a single command:
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+docker compose up -d
 ```
+The application will be live at **`http://localhost:3000`**.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+---
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## 💻 Local Development
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### Prerequisites
+- Node.js 20+
+- npm or pnpm
 
-## Learn More
+### Setup
+1. Clone the repository:
+   ```bash
+   git clone https://github.com/Jagadesh-1811/KHATABOL.git
+   cd KHATABOL
+   ```
 
-To learn more about Next.js, take a look at the following resources:
+2. Install dependencies:
+   ```bash
+   npm install
+   ```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+3. Set up environment variables:
+   Create `.env.local` using the template below:
+   ```env
+   # Firebase Client
+   NEXT_PUBLIC_FIREBASE_API_KEY=your_api_key
+   NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=your_project.firebaseapp.com
+   NEXT_PUBLIC_FIREBASE_PROJECT_ID=your_project_id
+   NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=your_project.appspot.com
+   NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=your_sender_id
+   NEXT_PUBLIC_FIREBASE_APP_ID=your_app_id
+   NEXT_PUBLIC_FIREBASE_VAPID_KEY=your_vapid_key
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+   # Voice & AI APIs
+   SARVAM_API_KEY=your_sarvam_api_key
+   GEMINI_API_KEY=your_gemini_api_key
+   ```
 
-## Deploy on Vercel
+4. Start development server:
+   ```bash
+   npm run dev
+   ```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+---
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## 📊 Pitch Deck & Product Spec
+For the complete technical breakdown, market sizing (TAM/SAM/SOM), and launch strategy, refer to:
+- [PITCH_DECK.md](./PITCH_DECK.md)
+- [DOCKER_README.md](./DOCKER_README.md)
+- [SETUP.md](./SETUP.md)
+
+---
+
+## 📄 License
+MIT License. Created by [Jagadesh-1811](https://github.com/Jagadesh-1811).

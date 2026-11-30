@@ -1,16 +1,24 @@
-import type { NextConfig } from "next";
+import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
-  turbopack: {
-    rules: {
-      "*.css": {
-        loaders: ["@tailwindcss/turbopack"],
-        as: "*.css",
+  // Enable server components and app router (default in Next.js 13+)
+  experimental: {
+    optimizePackageImports: ['@mui/icons-material', '@mui/material'],
+  },
+  // Ensure API routes are not cached
+  async headers() {
+    return [
+      {
+        source: '/api/:path*',
+        headers: [
+          { key: 'Cache-Control', value: 'no-store' },
+        ],
       },
-    },
+    ];
+  },
+  // PWA-related: allow service worker
+  async rewrites() {
+    return [];
   },
 };
 

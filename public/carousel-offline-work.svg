@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" fill="none">
+  <defs>
+    <linearGradient id="bg3" x1="0" y1="0" x2="800" y2="500" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#020617"/>
+      <stop offset="50%" stop-color="#0c1e33"/>
+      <stop offset="100%" stop-color="#000000"/>
+    </linearGradient>
+    <radialGradient id="glow3" cx="400" cy="250" r="280" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.25"/>
+      <stop offset="100%" stop-color="#3b82f6" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#bg3)"/>
+  <circle cx="400" cy="250" r="280" fill="url(#glow3)"/>
+
+  <!-- Phone & Cloud Sync Graphic -->
+  <g transform="translate(320, 130)">
+    <!-- Cloud shape -->
+    <path d="M120 100 C120 70, 95 45, 65 45 C45 45, 27 58, 20 75 C8 78, 0 88, 0 100 C0 115, 12 125, 28 125 L120 125 C135 125, 148 114, 148 100 C148 88, 138 78, 126 76 C125 76, 120 100, 120 100 Z" fill="#1e293b" stroke="#38bdf8" stroke-width="3"/>
+    
+    <!-- Sync arrows -->
+    <path d="M70 70 L85 85 L70 100" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M50 100 L35 85 L50 70" stroke="#60a5fa" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- PWA Offline Badge -->
+  <g transform="translate(300, 290)">
+    <rect width="200" height="42" rx="21" fill="#0f172a" stroke="#2563eb" stroke-width="2"/>
+    <circle cx="24" cy="21" r="6" fill="#38bdf8"/>
+    <text x="40" y="26" font-family="Arial, sans-serif" font-weight="800" font-size="13" fill="#ffffff">OFFLINE-FIRST PWA</text>
+  </g>
+</svg>

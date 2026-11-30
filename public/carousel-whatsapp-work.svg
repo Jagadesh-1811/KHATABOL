@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" fill="none">
+  <defs>
+    <linearGradient id="bg2" x1="0" y1="0" x2="800" y2="500" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#030712"/>
+      <stop offset="50%" stop-color="#081e3a"/>
+      <stop offset="100%" stop-color="#020308"/>
+    </linearGradient>
+    <radialGradient id="glow2" cx="400" cy="250" r="280" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0284c7" stop-opacity="0.3"/>
+      <stop offset="100%" stop-color="#0284c7" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#bg2)"/>
+  <circle cx="400" cy="250" r="280" fill="url(#glow2)"/>
+
+  <!-- Chat / Bill Message Card in Center -->
+  <g transform="translate(240, 110)">
+    <rect width="320" height="230" rx="20" fill="#0f172a" stroke="#38bdf8" stroke-width="2" opacity="0.95"/>
+    
+    <!-- Top Header -->
+    <rect width="320" height="50" rx="20" fill="#1e293b"/>
+    <circle cx="30" cy="25" r="14" fill="#22c55e"/>
+    <text x="30" y="30" font-family="Arial, sans-serif" font-weight="900" font-size="14" fill="#ffffff" text-anchor="middle">✓</text>
+    <text x="56" y="29" font-family="Arial, sans-serif" font-weight="700" font-size="14" fill="#ffffff">WhatsApp Statement</text>
+    <text x="290" y="29" font-family="Arial, sans-serif" font-weight="600" font-size="12" fill="#94a3b8" text-anchor="end">Now</text>
+
+    <!-- Bill Details -->
+    <text x="24" y="90" font-family="Arial, sans-serif" font-weight="800" font-size="17" fill="#f8fafc">Ramesh Babu • Chai Khata</text>
+    <text x="24" y="116" font-family="Arial, sans-serif" font-weight="500" font-size="13" fill="#94a3b8">Pending Due: 4 Chai + 2 Samosa</text>
+
+    <!-- Amount Tag -->
+    <rect x="24" y="135" width="272" height="42" rx="10" fill="#1e3a8a" stroke="#60a5fa" stroke-width="1.5"/>
+    <text x="40" y="161" font-family="Arial, sans-serif" font-weight="900" font-size="16" fill="#ffffff">Amount Due: ₹80</text>
+    <text x="280" y="161" font-family="Arial, sans-serif" font-weight="700" font-size="13" fill="#38bdf8" text-anchor="end">Pay via UPI →</text>
+  </g>
+</svg>
