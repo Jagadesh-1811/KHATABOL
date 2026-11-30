@@ -153,6 +153,17 @@
   );
 }
 
+.carousel-card.has-image .carousel-scrim {
+  background: linear-gradient(
+    to top,
+    rgba(3, 7, 18, 0.95) 0%,
+    rgba(3, 7, 18, 0.85) 30%,
+    rgba(3, 7, 18, 0.45) 60%,
+    rgba(3, 7, 18, 0.1) 80%,
+    rgba(3, 7, 18, 0) 100%
+  );
+}
+
 .carousel-card.is-round .carousel-scrim {
   background: rgba(0, 0, 0, 0.3);
 }
@@ -162,29 +173,33 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
   background: var(--carousel-badge);
   color: var(--carousel-ink);
+  z-index: 2;
 }
 
 .carousel-card.has-image .carousel-icon {
-  background: rgba(255, 255, 255, 0.18);
+  background: rgba(15, 23, 42, 0.75);
   color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
 }
 
 .carousel-icon svg {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
 }
 
 .carousel-text {
   position: relative;
   margin-top: auto;
   opacity: var(--carousel-focus, 1);
+  z-index: 2;
 }
 
 .carousel-card.is-round .carousel-text {
@@ -193,24 +208,27 @@
 
 .carousel-title {
   font-size: calc(18px * var(--carousel-scale, 1));
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1.25;
   letter-spacing: -0.01em;
 }
 
 .carousel-description {
   margin: 4px 0 0;
-  font-size: calc(14px * var(--carousel-scale, 1));
+  font-size: calc(13px * var(--carousel-scale, 1));
   line-height: 1.45;
   color: var(--carousel-muted);
 }
 
 .carousel-card.has-image .carousel-title {
   color: #ffffff;
+  font-weight: 800;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
 }
 
 .carousel-card.has-image .carousel-description {
-  color: rgba(255, 255, 255, 0.78);
+  color: rgba(255, 255, 255, 0.88);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
 }
 
 .carousel-shade {

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
+import Image from 'next/image';
 import { SupportedLanguage } from '@/lib/utils/i18n';
 import { UsageMode } from '@/lib/types';
 import { speakText, stopSpeaking } from '@/hooks/useVoice';
@@ -8,14 +9,42 @@ import StorefrontRoundedIcon from '@mui/icons-material/StorefrontRounded';
 import TranslateRoundedIcon from '@mui/icons-material/TranslateRounded';
 import CategoryRoundedIcon from '@mui/icons-material/CategoryRounded';
 import PaymentsRoundedIcon from '@mui/icons-material/PaymentsRounded';
-import PhoneRoundedIcon from '@mui/icons-material/PhoneRounded';
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
 import VolumeUpRoundedIcon from '@mui/icons-material/VolumeUpRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded';
 import MicRoundedIcon from '@mui/icons-material/MicRounded';
-import Carousel, { CarouselItem } from '@/components/ui/Carousel';
+import Carousel from '@/components/ui/Carousel';
 import Orb from '@/components/ui/Orb';
+
+interface SpeechRecognitionEvent {
+  results: {
+    length: number;
+    [index: number]: {
+      [index: number]: {
+        transcript: string;
+      };
+      isFinal?: boolean;
+    };
+  };
+}
+
+interface SpeechRecognitionInstance {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  start: () => void;
+  stop: () => void;
+  abort?: () => void;
+  onresult: ((event: SpeechRecognitionEvent) => void) | null;
+  onstart: (() => void) | null;
+  onend: (() => void) | null;
+}
+
+interface WindowWithSpeech extends Window {
+  SpeechRecognition?: new () => SpeechRecognitionInstance;
+  webkitSpeechRecognition?: new () => SpeechRecognitionInstance;
+}
 
 export interface OnboardingData {
   storeName: string;
@@ -55,8 +84,7 @@ export default function VoiceWalkthrough({
     userEmail ? `${userEmail.split('@')[0]}@upi` : userPhone ? `${userPhone.replace(/[^\d]/g, '')}@upi` : 'khatabol@upi'
   );
   const [isListening, setIsListening] = useState(false);
-  const [transcript, setTranscript] = useState('');
-  const recognizerRef = useRef<any>(null);
+  const recognizerRef = useRef<SpeechRecognitionInstance | null>(null);
 
   // Spoken Walkthrough Scripts for each step across languages
   const getStepVoiceScript = (step: StepKey, lang: SupportedLanguage) => {
@@ -140,14 +168,14 @@ export default function VoiceWalkthrough({
   // Voice speech listener for interactive voice answering
   const startVoiceInput = () => {
     if (typeof window === 'undefined') return;
-    const SpeechRecognition =
-      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    const win = window as unknown as WindowWithSpeech;
+    const SpeechRecognition = win.SpeechRecognition || win.webkitSpeechRecognition;
 
     if (!SpeechRecognition) return;
 
     try {
       if (recognizerRef.current) {
-        recognizerRef.current.abort();
+        recognizerRef.current.abort?.();
       }
 
       const sr = new SpeechRecognition();
@@ -159,9 +187,8 @@ export default function VoiceWalkthrough({
         setIsListening(true);
       };
 
-      sr.onresult = (e: any) => {
+      sr.onresult = (e: SpeechRecognitionEvent) => {
         const spoken = e.results[0][0].transcript.trim();
-        setTranscript(spoken);
 
         if (currentStep === 'store_name' && spoken) {
           setStoreName(spoken);
@@ -215,9 +242,11 @@ export default function VoiceWalkthrough({
         <div className="flex items-center justify-between pb-3 border-b border-white/10">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl flex items-center justify-center overflow-hidden shrink-0 shadow-sm">
-              <img
+              <Image
                 src="/khatabol-icon-bw-dark.svg"
                 alt="Khatabol Logo"
+                width={36}
+                height={36}
                 className="w-full h-full object-cover"
               />
             </div>
@@ -245,7 +274,7 @@ export default function VoiceWalkthrough({
         {/* Step Indicator Bullets */}
         <div className="flex items-center justify-between gap-1.5 px-2">
           {(['welcome', 'language', 'store_name', 'usage_mode', 'categories_explained', 'upi_setup', 'completed'] as StepKey[]).map(
-            (s, idx) => (
+            (s) => (
               <div
                 key={s}
                 className={`h-1.5 flex-1 rounded-full transition-all duration-300 ${
@@ -298,6 +327,8 @@ export default function VoiceWalkthrough({
                           : selectedLang === 'hi'
                           ? '"रामु ने 50 रुपये दिए", बोलते ही खाता तैयार।'
                           : 'Speak naturally in Telugu, Hindi or English with offline-first voice.',
+                      image: '/carousel-voice-work.svg',
+                      icon: <MicRoundedIcon sx={{ fontSize: 18 }} className="text-sky-400" />,
                     },
                     {
                       id: 'whatsapp',
@@ -313,6 +344,8 @@ export default function VoiceWalkthrough({
                           : selectedLang === 'hi'
                           ? 'एक क्लिक में ग्राहकों को उधारी का बिल और यूपीआई लिंक भेजें।'
                           : 'Send itemized bills and direct payment links directly via WhatsApp.',
+                      image: '/carousel-whatsapp-work.svg',
+                      icon: <PaymentsRoundedIcon sx={{ fontSize: 18 }} className="text-emerald-400" />,
                     },
                     {
                       id: 'categories',
@@ -328,6 +361,8 @@ export default function VoiceWalkthrough({
                           : selectedLang === 'hi'
                           ? 'ग्राहक उधारी, सप्लायर पेमेंट और लोन की अलग-अलग सटीक गणना।'
                           : 'Separate tracking for customer credit, supplier debts, and personal loans.',
+                      image: '/carousel-categories-work.svg',
+                      icon: <CategoryRoundedIcon sx={{ fontSize: 18 }} className="text-indigo-400" />,
                     },
                     {
                       id: 'offline',
@@ -343,6 +378,8 @@ export default function VoiceWalkthrough({
                           : selectedLang === 'hi'
                           ? 'नेटवर्क आने पर सारा हिसाब अपने आप सुरक्षित सिंक हो जाएगा।'
                           : 'Install as app on phone or desktop, fully resilient offline sync.',
+                      image: '/carousel-offline-work.svg',
+                      icon: <StorefrontRoundedIcon sx={{ fontSize: 18 }} className="text-cyan-400" />,
                     },
                   ]}
                   baseWidth={380}
