@@ -287,7 +287,9 @@ export default function Carousel({
     sync: () => void;
   } | null>(null);
   const onChangeRef = useRef(onChange);
-  onChangeRef.current = onChange;
+  useIsomorphicLayoutEffect(() => {
+    onChangeRef.current = onChange;
+  });
   const ratio = clamp(aspectRatio, 0.3, 4);
   const maxWidth =
     typeof baseWidth === 'number' && round && frame ? 20 + (baseWidth - 20) * Math.min(1, 1 / ratio) : baseWidth;
@@ -322,7 +324,9 @@ export default function Carousel({
     shade: theme === 'light' ? 0.3 : 0.6
   };
   const settingsRef = useRef(settings);
-  settingsRef.current = settings;
+  useIsomorphicLayoutEffect(() => {
+    settingsRef.current = settings;
+  });
 
   useEffect(() => {
     const root = rootRef.current;

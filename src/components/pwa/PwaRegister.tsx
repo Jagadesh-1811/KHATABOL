@@ -53,44 +53,52 @@ export default function PwaRegister() {
   }, []);
 
   const handleInstallClick = async () => {
-    if (!installPrompt) return;
-    await installPrompt.prompt();
-    const { outcome } = await installPrompt.userChoice;
-    if (outcome === 'accepted') {
-      setIsInstalled(true);
-      setInstallPrompt(null);
+    if (installPrompt) {
+      await installPrompt.prompt();
+      const { outcome } = await installPrompt.userChoice;
+      if (outcome === 'accepted') {
+        setIsInstalled(true);
+        setInstallPrompt(null);
+      }
+    } else {
+      const isIOS = typeof navigator !== 'undefined' && /iPad|iPhone|iPod/.test(navigator.userAgent);
+      if (isIOS) {
+        alert('To install on iPhone/iPad: Tap the Share button (⎋) at the bottom of Safari, then choose "Add to Home Screen" (+)');
+      } else {
+        alert('To install Khatabol App: Tap the 3 dots (⋮) in your browser menu, then select "Install app" or "Add to Home screen".');
+      }
     }
   };
 
-  // If already installed or user dismissed banner or no install prompt, hide banner
-  if (isInstalled || dismissed || !installPrompt) {
+  // If already running in standalone mode or user dismissed banner, hide banner
+  if (isInstalled || dismissed) {
     return null;
   }
 
   return (
     <div className="fixed top-3 left-1/2 -translate-x-1/2 z-50 w-full max-w-sm px-3 animate-in slide-in-from-top-4 duration-300">
-      <div className="glass-surface border border-white/25 rounded-2xl p-3 shadow-2xl backdrop-blur-2xl flex items-center justify-between gap-3 bg-[#07080a]/95 text-white">
+      <div className="rounded-2xl p-3.5 shadow-[0_12px_40px_rgba(29,78,216,0.45)] backdrop-blur-2xl flex items-center justify-between gap-3 bg-gradient-to-r from-blue-600 via-blue-700 to-indigo-700 border border-blue-400/50 text-white">
         <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-white text-black flex items-center justify-center shrink-0 shadow-md">
+          <div className="w-9 h-9 rounded-xl bg-white text-blue-600 flex items-center justify-center shrink-0 shadow-[0_0_15px_rgba(255,255,255,0.4)]">
             <DownloadForOfflineRoundedIcon sx={{ fontSize: 22 }} />
           </div>
           <div>
-            <p className="text-xs font-black text-white leading-none">Install Khatabol App</p>
-            <p className="text-[10px] text-white/70 font-semibold mt-0.5">Works 100% offline on your phone</p>
+            <p className="text-xs font-black text-white leading-none drop-shadow-sm">Install Khatabol App</p>
+            <p className="text-[10px] text-blue-100 font-semibold mt-0.5">Works 100% offline on your phone</p>
           </div>
         </div>
         <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={handleInstallClick}
-            className="px-3 py-1.5 rounded-xl bg-white text-black font-extrabold text-[11px] hover:bg-white/90 active:scale-95 transition shadow-sm cursor-pointer"
+            className="px-3.5 py-1.5 rounded-xl bg-white text-blue-900 font-black text-[11px] hover:bg-blue-50 active:scale-95 transition shadow-md cursor-pointer"
           >
             Install
           </button>
           <button
             type="button"
             onClick={() => setDismissed(true)}
-            className="w-7 h-7 rounded-lg glass-icon-fade flex items-center justify-center text-white/50 hover:text-white transition cursor-pointer"
+            className="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 flex items-center justify-center text-white/80 hover:text-white transition cursor-pointer"
             title="Dismiss"
           >
             <CloseRoundedIcon sx={{ fontSize: 16 }} />

@@ -43,39 +43,91 @@ import ReceiptLongRoundedIcon from '@mui/icons-material/ReceiptLongRounded';
 import PeopleAltRoundedIcon from '@mui/icons-material/PeopleAltRounded';
 import WhatsAppIcon from '@mui/icons-material/WhatsApp';
 import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
+import DownloadForOfflineRoundedIcon from '@mui/icons-material/DownloadForOfflineRounded';
 
 export default function Dashboard() {
   const { user, signOut, deleteAccount } = useAuth();
   const [entries, setEntries] = useState<Entry[]>([]);
   const [selectedUpiEntry, setSelectedUpiEntry] = useState<Entry | null>(null);
   const [showVoicePage, setShowVoicePage] = useState(false);
-  const [showWalkthrough, setShowWalkthrough] = useState(false);
+  const [showWalkthrough, setShowWalkthrough] = useState(() => {
+    if (typeof window !== 'undefined') {
+      return !localStorage.getItem('khatabol_onboarding_completed');
+    }
+    return false;
+  });
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleteConfirmInput, setDeleteConfirmInput] = useState('');
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [deleteError, setDeleteError] = useState('');
-  const [storeName, setStoreName] = useState('');
-  const [merchantUpiId, setMerchantUpiId] = useState('khatabol@upi');
-  const [merchantPhone, setMerchantPhone] = useState('');
+  const [storeName, setStoreName] = useState(() => {
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('khatabol_store_name') || '';
+    }
+    return '';
+  });
+  const [merchantUpiId, setMerchantUpiId] = useState(() => {
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('khatabol_merchant_upi') || 'khatabol@upi';
+    }
+    return 'khatabol@upi';
+  });
+  const [merchantPhone, setMerchantPhone] = useState(() => {
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('khatabol_merchant_phone') || '';
+    }
+    return '';
+  });
   const [voiceClearTarget, setVoiceClearTarget] = useState<{
     partyName: string;
     amount: number;
     entryId: string;
   } | null>(null);
-  const [language, setLanguage] = useState<SupportedLanguage>('en');
+  const [language, setLanguage] = useState<SupportedLanguage>(() => {
+    if (typeof window !== 'undefined') {
+      const savedLang = localStorage.getItem('khatabol_lang') as SupportedLanguage;
+      if (savedLang && LANGUAGES[savedLang]) return savedLang;
+    }
+    return 'en';
+  });
   const [isDesktop, setIsDesktop] = useState(false);
 
   // Navigation & Usage Modes
-  const [usageMode, setUsageMode] = useState<UsageMode>('business');
+  const [usageMode, setUsageMode] = useState<UsageMode>(() => {
+    if (typeof window !== 'undefined') {
+      const savedMode = localStorage.getItem('khatabol_usage_mode') as UsageMode;
+      if (savedMode === 'business' || savedMode === 'personal') return savedMode;
+    }
+    return 'business';
+  });
   const [activeTab, setActiveTab] = useState<'home' | 'history' | 'profile'>('home');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
 
   // Notification Scheduling State
-  const [scheduleTime, setScheduleTime] = useState('20:00');
-  const [scheduleEnabled, setScheduleEnabled] = useState(true);
+  const [scheduleTime, setScheduleTime] = useState(() => {
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('khatabol_schedule_time') || '20:00';
+    }
+    return '20:00';
+  });
+  const [scheduleEnabled, setScheduleEnabled] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const savedEnabled = localStorage.getItem('khatabol_schedule_enabled');
+      return savedEnabled !== null ? savedEnabled === 'true' : true;
+    }
+    return true;
+  });
   const [scheduleFrequency, setScheduleFrequency] = useState<'daily' | 'weekly'>('daily');
-  const [scheduleCategoryMode, setScheduleCategoryMode] = useState<'business' | 'personal' | 'both'>('both');
+  const [scheduleCategoryMode, setScheduleCategoryMode] = useState<'business' | 'personal' | 'both'>(() => {
+    if (typeof window !== 'undefined') {
+      const savedCategoryMode = localStorage.getItem('khatabol_schedule_category_mode') as 'business' | 'personal' | 'both';
+      if (savedCategoryMode === 'business' || savedCategoryMode === 'personal' || savedCategoryMode === 'both') {
+        return savedCategoryMode;
+      }
+    }
+    return 'both';
+  });
   const [scheduleSavedToast, setScheduleSavedToast] = useState(false);
   const [activeNotificationBanner, setActiveNotificationBanner] = useState<{
     time: string;
@@ -123,47 +175,14 @@ export default function Dashboard() {
     }
   };
 
-  // Load preferences from local storage & handle resize
+  // Handle screen resize
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const savedLang = localStorage.getItem('khatabol_lang') as SupportedLanguage;
-      if (savedLang && LANGUAGES[savedLang]) {
-        setLanguage(savedLang);
-      }
-      const savedMode = localStorage.getItem('khatabol_usage_mode') as UsageMode;
-      if (savedMode === 'business' || savedMode === 'personal') {
-        setUsageMode(savedMode);
-      }
-      const savedStore = localStorage.getItem('khatabol_store_name');
-      if (savedStore) setStoreName(savedStore);
-
-      const savedUpi = localStorage.getItem('khatabol_merchant_upi');
-      if (savedUpi) setMerchantUpiId(savedUpi);
-
-      const savedPhone = localStorage.getItem('khatabol_merchant_phone');
-      if (savedPhone) setMerchantPhone(savedPhone);
-
-      const onboardingDone = localStorage.getItem('khatabol_onboarding_completed');
-      if (!onboardingDone) {
-        setShowWalkthrough(true);
-      }
-
-      const savedTime = localStorage.getItem('khatabol_schedule_time');
-      if (savedTime) setScheduleTime(savedTime);
-      const savedEnabled = localStorage.getItem('khatabol_schedule_enabled');
-      if (savedEnabled !== null) setScheduleEnabled(savedEnabled === 'true');
-      const savedCategoryMode = localStorage.getItem('khatabol_schedule_category_mode') as 'business' | 'personal' | 'both';
-      if (savedCategoryMode === 'business' || savedCategoryMode === 'personal' || savedCategoryMode === 'both') {
-        setScheduleCategoryMode(savedCategoryMode);
-      }
-
-      const handleResize = () => {
-        setIsDesktop(window.innerWidth >= 1024);
-      };
-      handleResize();
-      window.addEventListener('resize', handleResize);
-      return () => window.removeEventListener('resize', handleResize);
-    }
+    const handleResize = () => {
+      setIsDesktop(window.innerWidth >= 1024);
+    };
+    handleResize();
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
   }, []);
 
   // Keyboard shortcut: Press 'V' to open Voice Studio, 'Escape' to close
@@ -459,7 +478,7 @@ export default function Dashboard() {
   // Notification Audio Chime generator using Web Audio API
   const playNotificationChime = () => {
     try {
-      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return;
       const ctx = new AudioCtx();
       if (ctx.state === 'suspended') {
@@ -2417,7 +2436,7 @@ export default function Dashboard() {
                   </label>
                   <select
                     value={scheduleCategoryMode}
-                    onChange={(e) => setScheduleCategoryMode(e.target.value as any)}
+                    onChange={(e) => setScheduleCategoryMode(e.target.value as 'business' | 'personal' | 'both')}
                     className="w-full glass-input rounded-2xl px-4 py-3 text-white text-base font-bold outline-none cursor-pointer bg-[#121316]"
                   >
                     <option value="both" className="bg-[#121316] text-white">
@@ -2438,7 +2457,7 @@ export default function Dashboard() {
                   </label>
                   <select
                     value={scheduleFrequency}
-                    onChange={(e) => setScheduleFrequency(e.target.value as any)}
+                    onChange={(e) => setScheduleFrequency(e.target.value as 'daily' | 'weekly')}
                     className="w-full glass-input rounded-2xl px-4 py-3 text-white text-base font-bold outline-none cursor-pointer bg-[#121316]"
                   >
                     <option value="daily" className="bg-[#121316] text-white">
@@ -2518,6 +2537,46 @@ export default function Dashboard() {
                   <span>Notification & Chime Active! Scheduled hisaab reminders at {scheduleTime}.</span>
                 </div>
               )}
+            </div>
+
+            {/* Install Khatabol App PWA Card with Vibrant Blue Background */}
+            <div className="rounded-3xl p-6 bg-gradient-to-r from-blue-600 via-blue-700 to-indigo-700 border border-blue-400/50 shadow-[0_12px_40px_rgba(29,78,216,0.35)] text-white space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-12 h-12 rounded-2xl bg-white text-blue-600 flex items-center justify-center shrink-0 shadow-lg shadow-blue-950/40">
+                    <DownloadForOfflineRoundedIcon sx={{ fontSize: 28 }} />
+                  </div>
+                  <div>
+                    <h3 className="font-extrabold text-base text-white flex items-center gap-2">
+                      <span>{language === 'te' ? 'ఖాత్‌బోల్ యాప్‌ను ఇన్‌స్టాల్ చేయండి' : language === 'hi' ? 'खाताबोल ऐप इंस्टॉल करें' : 'Install Khatabol App'}</span>
+                    </h3>
+                    <p className="text-xs text-blue-100 font-medium mt-0.5">
+                      {language === 'te'
+                        ? 'ఇంటర్నెట్ లేకుండా మీ మొబైల్ లేదా కంప్యూటర్‌లో 100% ఆఫ్‌లైన్ ఉపయోగించండి'
+                        : language === 'hi'
+                        ? 'बिना इंटरनेट के अपने फोन या कंप्यूटर पर 100% ऑफलाइन चलाएं'
+                        : 'Works 100% offline on your phone or computer with instant home screen access.'}
+                    </p>
+                  </div>
+                </div>
+              </div>
+              <div className="pt-1 flex flex-col sm:flex-row gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const isIOS = typeof navigator !== 'undefined' && /iPad|iPhone|iPod/.test(navigator.userAgent);
+                    if (isIOS) {
+                      alert('To install on iPhone/iPad: Tap the Share button (⎋) in Safari, then tap "Add to Home Screen" (+)');
+                    } else {
+                      alert('To install Khatabol App: Tap the 3 dots (⋮) in your browser menu, then select "Install app" or "Add to Home screen".');
+                    }
+                  }}
+                  className="px-5 py-3 rounded-2xl bg-white hover:bg-blue-50 text-blue-900 font-extrabold text-xs transition active:scale-98 flex items-center justify-center gap-2 shadow-lg shadow-blue-950/30 cursor-pointer"
+                >
+                  <DownloadForOfflineRoundedIcon sx={{ fontSize: 18 }} />
+                  <span>{language === 'te' ? 'యాప్‌ను ఇన్‌స్టాల్ చేయండి' : language === 'hi' ? 'ऐप इंस्टॉल करें' : 'Install Khatabol App'}</span>
+                </button>
+              </div>
             </div>
 
             {/* Danger Zone: Delete Account & Reset Data */}
