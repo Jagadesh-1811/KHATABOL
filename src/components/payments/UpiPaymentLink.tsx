@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Entry } from '@/lib/types';
 import { formatINR } from '@/lib/utils/dates';
 import { SupportedLanguage } from '@/lib/utils/i18n';
@@ -27,21 +27,15 @@ export default function UpiPaymentLink({
   language = 'te',
   onClose,
 }: UpiPaymentLinkProps) {
-  const [phone, setPhone] = useState<string>('');
-  const [matchingContact, setMatchingContact] = useState<string | null>(null);
+  const [phone, setPhone] = useState<string>(() => entry.partyPhone || '');
+  const [matchingContact] = useState<string | null>(
+    () => (entry.partyPhone ? `Saved Phone (${entry.partyPhone})` : null)
+  );
   const [sending, setSending] = useState(false);
   const [sentSuccess, setSentSuccess] = useState(false);
   const [error, setError] = useState<string>('');
 
   const remaining = entry.amount - entry.paidAmount;
-
-  // Pre-fill customer phone number if saved on entry
-  useEffect(() => {
-    if (entry.partyPhone) {
-      setPhone(entry.partyPhone);
-      setMatchingContact(`Saved Phone (${entry.partyPhone})`);
-    }
-  }, [entry.partyPhone]);
 
   // Directly send 1-on-1 automated WhatsApp payment message from Twilio without opening WhatsApp
   const handleDirectTwilioWhatsAppSend = async () => {
@@ -79,14 +73,20 @@ export default function UpiPaymentLink({
 
       // If Twilio sandbox blocked outbound custom body (requires Content SID on trial), automatically open pre-filled WhatsApp link
       if (data.method === 'direct_link' && data.whatsappUrl && typeof window !== 'undefined') {
-        window.open(data.whatsappUrl, '_blank');
+        const isMobile = /Android|iPhone|iPad|iPod|webOS|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+        if (isMobile) {
+          window.location.href = data.whatsappUrl;
+        } else {
+          window.open(data.whatsappUrl, '_blank');
+        }
       }
 
       setTimeout(() => {
         onClose();
       }, 2000);
-    } catch (err: any) {
-      setError(err?.message || 'Failed to send WhatsApp message. Please check Twilio configuration.');
+    } catch (err: unknown) {
+      const errMsg = err instanceof Error ? err.message : 'Failed to send WhatsApp message. Please check Twilio configuration.';
+      setError(errMsg);
     } finally {
       setSending(false);
     }

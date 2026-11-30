@@ -462,6 +462,9 @@ export default function Dashboard() {
       const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
       if (!AudioCtx) return;
       const ctx = new AudioCtx();
+      if (ctx.state === 'suspended') {
+        ctx.resume().catch(() => {});
+      }
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';
@@ -474,6 +477,57 @@ export default function Dashboard() {
       osc.start();
       osc.stop(ctx.currentTime + 0.6);
     } catch {}
+  };
+
+  // Mobile-first native & PWA notification trigger helper
+  const triggerAppNotification = async (title: string, body: string) => {
+    if (typeof window === 'undefined') return;
+
+    // Mobile vibration pattern [vibrate 200ms, pause 100ms, vibrate 200ms]
+    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+      try {
+        navigator.vibrate([200, 100, 200]);
+      } catch {}
+    }
+
+    if ('Notification' in window) {
+      if (Notification.permission !== 'granted' && Notification.permission !== 'denied') {
+        try {
+          await Notification.requestPermission();
+        } catch {}
+      }
+
+      if (Notification.permission === 'granted') {
+        // Mobile PWA standard: trigger via active service worker registration
+        if ('serviceWorker' in navigator) {
+          try {
+            const reg = await navigator.serviceWorker.ready;
+            if (reg && reg.showNotification) {
+              await reg.showNotification(title, {
+                body,
+                icon: '/icon-192.png',
+                badge: '/icon-72.png',
+                tag: 'ledger-daily-reminder',
+                vibrate: [200, 100, 200],
+              } as NotificationOptions);
+              return;
+            }
+          } catch (swErr) {
+            console.warn('ServiceWorker notification trigger warning:', swErr);
+          }
+        }
+
+        // Fallback for desktop browsers
+        try {
+          new Notification(title, {
+            body,
+            icon: '/icon-192.png',
+          });
+        } catch (notifErr) {
+          console.warn('Direct notification constructor warning:', notifErr);
+        }
+      }
+    }
   };
 
   // Test Notification & Alarm Now
@@ -513,41 +567,7 @@ export default function Dashboard() {
           : `Khatabol Business aur Personal hisaab! Business me grahako se lena baaki hai ${moneyGivenToCustomers} rupaye, net hisaab hai ${netPosition} rupaye, aur personal kharcha kul ${totalPersonalSpent} rupaye hai.`;
     }
 
-    if (typeof window !== 'undefined' && 'Notification' in window) {
-      if (Notification.permission !== 'granted' && Notification.permission !== 'denied') {
-        try {
-          await Notification.requestPermission();
-        } catch {}
-      }
-      if (Notification.permission === 'granted') {
-        try {
-          // Mobile PWA standard: trigger via active service worker registration
-          if ('serviceWorker' in navigator) {
-            const reg = await navigator.serviceWorker.ready.catch(() => null);
-            if (reg && reg.showNotification) {
-              await reg.showNotification(notifTitle, {
-                body: notifBody,
-                icon: '/icon-192.png',
-                badge: '/icon-72.png',
-                tag: 'ledger-daily-reminder',
-                });
-            } else {
-              new Notification(notifTitle, {
-                body: notifBody,
-                icon: '/icon-192.png',
-              });
-            }
-          } else {
-            new Notification(notifTitle, {
-              body: notifBody,
-              icon: '/icon-192.png',
-            });
-          }
-        } catch (notifErr) {
-          console.warn('Notification trigger fallback:', notifErr);
-        }
-      }
-    }
+    await triggerAppNotification(notifTitle, notifBody);
 
     setActiveNotificationBanner({
       time: scheduleTime,
@@ -620,14 +640,7 @@ export default function Dashboard() {
               : `Namaste! Khatabol hisaab samay ${scheduleTime} ho gaya hai. Business lena baaki ${moneyGivenToCustomers} rupaye, net hisaab ${netPosition} rupaye, aur personal kharcha ${totalPersonalSpent} rupaye hai.`;
         }
 
-        if ('Notification' in window && Notification.permission === 'granted') {
-          try {
-            new Notification(notifTitle, {
-              body: notifBody,
-              icon: '/icon-192.png',
-            });
-          } catch {}
-        }
+        triggerAppNotification(notifTitle, notifBody);
 
         setActiveNotificationBanner({
           time: scheduleTime,

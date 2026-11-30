@@ -15,23 +15,77 @@ const firebaseConfig = {
 };
 
 if (firebaseConfig.apiKey && firebaseConfig.projectId) {
-  firebase.initializeApp(firebaseConfig);
-  const messaging = firebase.messaging();
+  try {
+    firebase.initializeApp(firebaseConfig);
+    const messaging = firebase.messaging();
 
-  messaging.onBackgroundMessage((payload) => {
-    console.log('[firebase-messaging-sw] Background message:', payload);
-    const { title, body, icon } = payload.notification || {};
-    const data = payload.data || {};
+    messaging.onBackgroundMessage((payload) => {
+      console.log('[firebase-messaging-sw] Background message:', payload);
+      const { title, body, icon } = payload.notification || {};
+      const data = payload.data || {};
 
-    self.registration.showNotification(title || 'Khatabol', {
-      body: body || 'You have a new ledger update',
-      icon: icon || '/icon-192.png',
-      badge: '/icon-72.png',
-      data,
-      requireInteraction: true,
+      self.registration.showNotification(title || 'Khatabol Ledger Reminder', {
+        body: body || 'You have a new ledger update',
+        icon: icon || '/icon-192.png',
+        badge: '/icon-72.png',
+        data,
+        requireInteraction: true,
+      });
     });
-  });
+  } catch (e) {
+    console.warn('[firebase-messaging-sw] Init warning:', e);
+  }
 }
+
+// Mobile Web Push & General Push Event Fallback
+self.addEventListener('push', (event) => {
+  if (event.data) {
+    try {
+      const data = event.data.json();
+      const title = data.title || data.notification?.title || 'Khatabol Ledger Reminder';
+      const body = data.body || data.notification?.body || 'You have a pending ledger hisaab update';
+      event.waitUntil(
+        self.registration.showNotification(title, {
+          body,
+          icon: '/icon-192.png',
+          badge: '/icon-72.png',
+          vibrate: [200, 100, 200],
+          data,
+        })
+      );
+    } catch {
+      event.waitUntil(
+        self.registration.showNotification('Khatabol Ledger Reminder', {
+          body: event.data.text(),
+          icon: '/icon-192.png',
+          badge: '/icon-72.png',
+          vibrate: [200, 100, 200],
+        })
+      );
+    }
+  }
+});
+
+// Direct In-App Message Channel from Page to Service Worker
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SHOW_NOTIFICATION') {
+    self.registration.showNotification(event.data.title || 'Khatabol Ledger Reminder', {
+      body: event.data.body || '',
+      icon: event.data.icon || '/icon-192.png',
+      badge: event.data.badge || '/icon-72.png',
+      vibrate: [200, 100, 200],
+      tag: event.data.tag || 'ledger-reminder',
+    });
+  }
+});
+
+self.addEventListener('install', () => {
+  self.skipWaiting();
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(clients.claim());
+});
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
