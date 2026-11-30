@@ -6,6 +6,8 @@ import ErrorOutlineRoundedIcon from '@mui/icons-material/ErrorOutlineRounded';
 import SmsRoundedIcon from '@mui/icons-material/SmsRounded';
 import LockOpenRoundedIcon from '@mui/icons-material/LockOpenRounded';
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
+import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
+import TimerRoundedIcon from '@mui/icons-material/TimerRounded';
 
 interface PhoneAuthProps {
   onBackToLanding?: () => void;
@@ -21,6 +23,10 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
   const [error, setError] = useState('');
   const [infoMessage, setInfoMessage] = useState('');
 
+  // 60-Second Countdown Timer for OTP Arrival & Resend
+  const [countdown, setCountdown] = useState<number>(60);
+  const [canResend, setCanResend] = useState<boolean>(false);
+
   const phoneInputRef = useRef<HTMLInputElement>(null);
   const otpInputRef = useRef<HTMLInputElement>(null);
 
@@ -31,6 +37,26 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
       otpInputRef.current?.focus();
     }
   }, [step]);
+
+  // Countdown timer ticker
+  useEffect(() => {
+    let timer: NodeJS.Timeout | null = null;
+    if (step === 'otp' && countdown > 0) {
+      setCanResend(false);
+      timer = setInterval(() => {
+        setCountdown((prev) => {
+          if (prev <= 1) {
+            setCanResend(true);
+            return 0;
+          }
+          return prev - 1;
+        });
+      }, 1000);
+    }
+    return () => {
+      if (timer) clearInterval(timer);
+    };
+  }, [step, countdown]);
 
   // Dispatch SMS OTP via Twilio
   const sendOtp = async () => {
@@ -62,10 +88,12 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
       if (data.devOtp) {
         setInfoMessage(`Test Verification Code: ${data.devOtp}`);
       } else {
-        setInfoMessage('✓ Verification code sent via SMS to your mobile number.');
+        setInfoMessage('✓ Verification code dispatched to your mobile carrier.');
       }
 
       setStep('otp');
+      setCountdown(60);
+      setCanResend(false);
     } catch (err: any) {
       setError(err?.message || 'Failed to dispatch verification code. Please check your network and try again.');
     } finally {
@@ -280,6 +308,33 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
                 placeholder="••••••"
                 className="w-full glass-input rounded-2xl px-4 py-3 text-white text-center text-xl sm:text-2xl font-bold tracking-[0.35em] outline-none"
               />
+            </div>
+
+            {/* Countdown Timer & Resend Display */}
+            <div className="p-3 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between text-xs font-mono">
+              <div className="flex items-center gap-1.5 text-white/80">
+                <TimerRoundedIcon sx={{ fontSize: 16 }} className="text-cyan-400" />
+                <span>OTP Arrival:</span>
+                <span className={`font-bold ${countdown > 10 ? 'text-cyan-300' : 'text-amber-300'}`}>
+                  {countdown > 0 ? `00:${String(countdown).padStart(2, '0')}` : 'Timed Out'}
+                </span>
+              </div>
+
+              {canResend ? (
+                <button
+                  type="button"
+                  onClick={sendOtp}
+                  disabled={loading}
+                  className="text-white hover:text-cyan-300 font-bold underline flex items-center gap-1 transition cursor-pointer"
+                >
+                  <RefreshRoundedIcon sx={{ fontSize: 15 }} />
+                  <span>Resend SMS</span>
+                </button>
+              ) : (
+                <span className="text-[11px] text-white/40 font-bold">
+                  Wait to resend
+                </span>
+              )}
             </div>
 
             {infoMessage && (
