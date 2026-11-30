@@ -75,14 +75,23 @@ export default function Dashboard() {
   const [scheduleTime, setScheduleTime] = useState('20:00');
   const [scheduleEnabled, setScheduleEnabled] = useState(true);
   const [scheduleFrequency, setScheduleFrequency] = useState<'daily' | 'weekly'>('daily');
+  const [scheduleCategoryMode, setScheduleCategoryMode] = useState<'business' | 'personal' | 'both'>('both');
   const [scheduleSavedToast, setScheduleSavedToast] = useState(false);
   const [activeNotificationBanner, setActiveNotificationBanner] = useState<{
     time: string;
+    mode: 'business' | 'personal' | 'both';
     message: string;
     lena: number;
     customerDena: number;
     supplierDena: number;
     net: number;
+    personalTotal?: number;
+    personalBreakdown?: {
+      emi: number;
+      buying: number;
+      home: number;
+      rental: number;
+    };
   } | null>(null);
 
   // Audio Financial Summary Playback State
@@ -143,6 +152,10 @@ export default function Dashboard() {
       if (savedTime) setScheduleTime(savedTime);
       const savedEnabled = localStorage.getItem('khatabol_schedule_enabled');
       if (savedEnabled !== null) setScheduleEnabled(savedEnabled === 'true');
+      const savedCategoryMode = localStorage.getItem('khatabol_schedule_category_mode') as 'business' | 'personal' | 'both';
+      if (savedCategoryMode === 'business' || savedCategoryMode === 'personal' || savedCategoryMode === 'both') {
+        setScheduleCategoryMode(savedCategoryMode);
+      }
 
       const handleResize = () => {
         setIsDesktop(window.innerWidth >= 1024);
@@ -467,7 +480,38 @@ export default function Dashboard() {
   const handleTestScheduleNotification = async () => {
     playNotificationChime();
 
-    const notifBody = `Scheduled at ${scheduleTime}. Lena: ${formatINR(moneyGivenToCustomers)} | Customer Dena: ${formatINR(customerPayable)} | Supplier Dena: ${formatINR(borrowedMaterials)} | Net: ${formatINR(netPosition)}.`;
+    let notifTitle = 'Khatabol Ledger Reminder';
+    let notifBody = '';
+    let testSpeech = '';
+
+    if (scheduleCategoryMode === 'business') {
+      notifTitle = 'Khatabol Business Khata Reminder';
+      notifBody = `Scheduled at ${scheduleTime}. Lena: ${formatINR(moneyGivenToCustomers)} | Customer Dena: ${formatINR(customerPayable)} | Supplier Dena: ${formatINR(borrowedMaterials)} | Net: ${formatINR(netPosition)}.`;
+      testSpeech =
+        language === 'te'
+          ? `ఖాతాబోల్ వ్యాపార రిమైండర్! కస్టమర్ల నుండి రావలసిన లేనా ${moneyGivenToCustomers} రూపాయలు, కస్టమర్లకు ఇవ్వవలసిన దేనా ${customerPayable} రూపాయలు, సప్లయర్లకు ఇవ్వవలసినది ${borrowedMaterials} రూపాయలు, నికర వ్యాపార బ్యాలెన్స్ ${netPosition} రూపాయలు.`
+          : language === 'en'
+          ? `Khatabol Business reminder! Customer credit to collect is ₹${moneyGivenToCustomers}, customer payable is ₹${customerPayable}, supplier payable is ₹${borrowedMaterials}, and net position is ₹${netPosition}.`
+          : `Khatabol Business reminder! Grahako se lena baaki hai ${moneyGivenToCustomers} rupaye, customer ko dena baaki hai ${customerPayable} rupaye, supplier dena hai ${borrowedMaterials} rupaye, aur net hisaab hai ${netPosition} rupaye.`;
+    } else if (scheduleCategoryMode === 'personal') {
+      notifTitle = 'Khatabol Personal Expenses Reminder';
+      notifBody = `Personal Reminder (${scheduleTime}): Total Personal Spent: ${formatINR(totalPersonalSpent)} (Loan EMI: ${formatINR(loanEmis)}, Shopping: ${formatINR(buyingPurchases)}, Home: ${formatINR(homeUsages)}, Rent: ${formatINR(rentalPurposes)}).`;
+      testSpeech =
+        language === 'te'
+          ? `ఖాతాబోల్ పర్సనల్ ఖర్చుల రిమైండర్! మొత్తం వ్యక్తిగత ఖర్చులు ${totalPersonalSpent} రూపాయలు. ఇందులో లోన్ ఈఎంఐ ${loanEmis} రూపాయలు, కొనుగోళ్లు ${buyingPurchases} రూపాయలు, ఇంటి ఖర్చులు ${homeUsages} రూపాయలు, మరియు అద్దె ${rentalPurposes} రూపాయలు.`
+          : language === 'en'
+          ? `Khatabol Personal reminder! Total personal expenses are ₹${totalPersonalSpent}. Loan EMI is ₹${loanEmis}, purchases ₹${buyingPurchases}, household ₹${homeUsages}, and rental ₹${rentalPurposes}.`
+          : `Khatabol Personal hisaab reminder! Kul vyaktigat kharcha ${totalPersonalSpent} rupaye hai. Loan EMI ${loanEmis} rupaye, khareedari ${buyingPurchases} rupaye, ghar ka kharcha ${homeUsages} rupaye, aur kiraya ${rentalPurposes} rupaye.`;
+    } else {
+      notifTitle = 'Khatabol Daily Hisaab (Business & Personal)';
+      notifBody = `Daily Hisaab: Business Collectible: ${formatINR(moneyGivenToCustomers)} | Net: ${formatINR(netPosition)} | Personal Spent: ${formatINR(totalPersonalSpent)}.`;
+      testSpeech =
+        language === 'te'
+          ? `ఖాతాబోల్ సమగ్ర దినచర్య రిమైండర్! వ్యాపారంలో కస్టమర్ల నుండి రావలసిన లేనా ${moneyGivenToCustomers} రూపాయలు, నికర బ్యాలెన్స్ ${netPosition} రూపాయలు, మరియు మీ వ్యక్తిగత ఖర్చులు మొత్తం ${totalPersonalSpent} రూపాయలు.`
+          : language === 'en'
+          ? `Khatabol complete daily reminder! Business credit to collect is ₹${moneyGivenToCustomers}, net business position is ₹${netPosition}, and total personal expenses are ₹${totalPersonalSpent}.`
+          : `Khatabol Business aur Personal hisaab! Business me grahako se lena baaki hai ${moneyGivenToCustomers} rupaye, net hisaab hai ${netPosition} rupaye, aur personal kharcha kul ${totalPersonalSpent} rupaye hai.`;
+    }
 
     if (typeof window !== 'undefined' && 'Notification' in window) {
       if (Notification.permission !== 'granted' && Notification.permission !== 'denied') {
@@ -481,20 +525,20 @@ export default function Dashboard() {
           if ('serviceWorker' in navigator) {
             const reg = await navigator.serviceWorker.ready.catch(() => null);
             if (reg && reg.showNotification) {
-              await reg.showNotification('Khatabol Daily Ledger Reminder', {
+              await reg.showNotification(notifTitle, {
                 body: notifBody,
                 icon: '/icon-192.png',
                 badge: '/icon-72.png',
                 tag: 'ledger-daily-reminder',
                 });
             } else {
-              new Notification('Khatabol Daily Ledger Reminder', {
+              new Notification(notifTitle, {
                 body: notifBody,
                 icon: '/icon-192.png',
               });
             }
           } else {
-            new Notification('Khatabol Daily Ledger Reminder', {
+            new Notification(notifTitle, {
               body: notifBody,
               icon: '/icon-192.png',
             });
@@ -505,20 +549,21 @@ export default function Dashboard() {
       }
     }
 
-    const testSpeech =
-      language === 'te'
-        ? `ఖాతాబోల్ రిమైండర్ టెస్ట్! కస్టమర్ల నుండి రావలసిన లేనా ${moneyGivenToCustomers} రూపాయలు, కస్టమర్లకు ఇవ్వవలసిన దేనా ${customerPayable} రూపాయలు, సప్లయర్లకు ఇవ్వవలసినది ${borrowedMaterials} రూపాయలు, మరియు మీ నికర బ్యాలెన్స్ ${netPosition} రూపాయలు.`
-        : language === 'en'
-        ? `Khatabol ledger reminder test! Customer credit to collect is ₹${moneyGivenToCustomers}, customer payable is ₹${customerPayable}, supplier payable is ₹${borrowedMaterials}, and net ledger position is ₹${netPosition}.`
-        : `Khatabol reminder test! Grahako se lena baaki hai ${moneyGivenToCustomers} rupaye, customer ko dena baaki hai ${customerPayable} rupaye, supplier ko dena baaki hai ${borrowedMaterials} rupaye, aur kul net hisaab hai ${netPosition} rupaye.`;
-
     setActiveNotificationBanner({
       time: scheduleTime,
+      mode: scheduleCategoryMode,
       message: testSpeech,
       lena: moneyGivenToCustomers,
       customerDena: customerPayable,
       supplierDena: borrowedMaterials,
       net: netPosition,
+      personalTotal: totalPersonalSpent,
+      personalBreakdown: {
+        emi: loanEmis,
+        buying: buyingPurchases,
+        home: homeUsages,
+        rental: rentalPurposes,
+      },
     });
 
     setScheduleSavedToast(true);
@@ -542,28 +587,63 @@ export default function Dashboard() {
       if (currentHHMM === scheduleTime && lastTriggeredMinuteRef.current !== currentHHMM) {
         lastTriggeredMinuteRef.current = currentHHMM;
         playNotificationChime();
+        let notifTitle = 'Khatabol Ledger Reminder';
+        let notifBody = '';
+        let reminderSpeech = '';
+
+        if (scheduleCategoryMode === 'business') {
+          notifTitle = `Khatabol Business Reminder (${scheduleTime})`;
+          notifBody = `Lena: ${formatINR(moneyGivenToCustomers)} | Customer Dena: ${formatINR(customerPayable)} | Supplier Dena: ${formatINR(borrowedMaterials)} | Net: ${formatINR(netPosition)}.`;
+          reminderSpeech =
+            language === 'te'
+              ? `నమస్కారం! మీ ఖాతాబోల్ వ్యాపార సమయం ${scheduleTime} అయ్యింది. కస్టమర్ల నుండి రావలసిన లేనా ${moneyGivenToCustomers} రూపాయలు, కస్టమర్లకు ఇవ్వవలసినది ${customerPayable} రూపాయలు, సప్లయర్లకు ఇవ్వవలసింది ${borrowedMaterials} రూపాయలు, నికర బ్యాలెన్స్ ${netPosition} రూపాయలు.`
+              : language === 'en'
+              ? `Khatabol business reminder! It is ${scheduleTime}. Total customer credit to collect is ₹${moneyGivenToCustomers}, customer payable is ₹${customerPayable}, supplier payable is ₹${borrowedMaterials}, and net position is ₹${netPosition}.`
+              : `Namaste! Khatabol business hisaab ka samay ${scheduleTime} ho gaya hai. Grahako se lena baaki hai ${moneyGivenToCustomers} rupaye, customer ko dena baaki hai ${customerPayable} rupaye, supplier ko dena baaki hai ${borrowedMaterials} rupaye, aur kul net hisaab hai ${netPosition} rupaye.`;
+        } else if (scheduleCategoryMode === 'personal') {
+          notifTitle = `Khatabol Personal Reminder (${scheduleTime})`;
+          notifBody = `Total Personal Spent: ${formatINR(totalPersonalSpent)} | EMI: ${formatINR(loanEmis)} | Purchases: ${formatINR(buyingPurchases)} | Home: ${formatINR(homeUsages)} | Rent: ${formatINR(rentalPurposes)}.`;
+          reminderSpeech =
+            language === 'te'
+              ? `నమస్కారం! సమయం ${scheduleTime} అయ్యింది. మీ వ్యక్తిగత ఖర్చులు మొత్తం ${totalPersonalSpent} రూపాయలు. ఇందులో ఈఎంఐ ${loanEmis} రూపాయలు, మరియు గృహ ఖర్చులు ${homeUsages} రూపాయలు.`
+              : language === 'en'
+              ? `Khatabol personal reminder! It is ${scheduleTime}. Total personal spending is ₹${totalPersonalSpent}, with loan EMIs ₹${loanEmis} and household ₹${homeUsages}.`
+              : `Namaste! Khatabol personal hisaab samay ${scheduleTime} ho gaya hai. Kul vyaktigat kharcha ${totalPersonalSpent} rupaye hai.`;
+        } else {
+          notifTitle = `Khatabol Daily Hisaab (${scheduleTime})`;
+          notifBody = `Business Collectible: ${formatINR(moneyGivenToCustomers)} | Net: ${formatINR(netPosition)} | Personal Spent: ${formatINR(totalPersonalSpent)}.`;
+          reminderSpeech =
+            language === 'te'
+              ? `నమస్కారం! సమయం ${scheduleTime} అయ్యింది. వ్యాపార లేనా ${moneyGivenToCustomers} రూపాయలు, నికర బ్యాలెన్స్ ${netPosition} రూపాయలు, మరియు వ్యక్తిగత ఖర్చులు ${totalPersonalSpent} రూపాయలు.`
+              : language === 'en'
+              ? `Khatabol daily hisaab reminder! It is ${scheduleTime}. Business collectible is ₹${moneyGivenToCustomers}, net position is ₹${netPosition}, and personal expenses are ₹${totalPersonalSpent}.`
+              : `Namaste! Khatabol hisaab samay ${scheduleTime} ho gaya hai. Business lena baaki ${moneyGivenToCustomers} rupaye, net hisaab ${netPosition} rupaye, aur personal kharcha ${totalPersonalSpent} rupaye hai.`;
+        }
+
         if ('Notification' in window && Notification.permission === 'granted') {
           try {
-            new Notification('Khatabol Daily Ledger Reminder', {
-              body: `Daily ledger reminder (${scheduleTime})! Lena: ${formatINR(moneyGivenToCustomers)}, Customer Dena: ${formatINR(customerPayable)}, Supplier Dena: ${formatINR(borrowedMaterials)}, Net: ${formatINR(netPosition)}.`,
-              icon: '/favicon.ico',
+            new Notification(notifTitle, {
+              body: notifBody,
+              icon: '/icon-192.png',
             });
           } catch {}
         }
-        const reminderSpeech =
-          language === 'te'
-            ? `నమస్కారం! మీ ఖాతాబోల్ రోజువారీ సమయం ${scheduleTime} అయ్యింది. కస్టమర్ల నుండి రావలసిన లేనా ${moneyGivenToCustomers} రూపాయలు, కస్టమర్లకు ఇవ్వవలసినది ${customerPayable} రూపాయలు, సప్లయర్లకు ఇవ్వవలసింది ${borrowedMaterials} రూపాయలు, మరియు నికర బ్యాలెన్స్ ${netPosition} రూపాయలు.`
-            : language === 'en'
-            ? `Khatabol reminder! It is ${scheduleTime}. Total customer credit to collect is ₹${moneyGivenToCustomers}, customer payable is ₹${customerPayable}, supplier payable is ₹${borrowedMaterials}, and net ledger position is ₹${netPosition}.`
-            : `Namaste! Khatabol daily hisaab ka samay ${scheduleTime} ho gaya hai. Grahako se lena baaki hai ${moneyGivenToCustomers} rupaye, customer ko dena baaki hai ${customerPayable} rupaye, supplier ko dena baaki hai ${borrowedMaterials} rupaye, aur kul net hisaab hai ${netPosition} rupaye.`;
 
         setActiveNotificationBanner({
           time: scheduleTime,
+          mode: scheduleCategoryMode,
           message: reminderSpeech,
           lena: moneyGivenToCustomers,
           customerDena: customerPayable,
           supplierDena: borrowedMaterials,
           net: netPosition,
+          personalTotal: totalPersonalSpent,
+          personalBreakdown: {
+            emi: loanEmis,
+            buying: buyingPurchases,
+            home: homeUsages,
+            rental: rentalPurposes,
+          },
         });
 
         speakText(reminderSpeech, language);
@@ -571,12 +651,27 @@ export default function Dashboard() {
     }, 15000);
 
     return () => clearInterval(interval);
-  }, [scheduleEnabled, scheduleTime, language, moneyGivenToCustomers, customerPayable, borrowedMaterials, netPosition]);
+  }, [
+    scheduleEnabled,
+    scheduleTime,
+    scheduleCategoryMode,
+    language,
+    moneyGivenToCustomers,
+    customerPayable,
+    borrowedMaterials,
+    netPosition,
+    totalPersonalSpent,
+    loanEmis,
+    buyingPurchases,
+    homeUsages,
+    rentalPurposes,
+  ]);
 
   // Save Schedule settings
   const handleSaveSchedule = async () => {
     localStorage.setItem('khatabol_schedule_time', scheduleTime);
     localStorage.setItem('khatabol_schedule_enabled', String(scheduleEnabled));
+    localStorage.setItem('khatabol_schedule_category_mode', scheduleCategoryMode);
     if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
       try {
         await Notification.requestPermission();
@@ -974,30 +1069,53 @@ export default function Dashboard() {
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-black uppercase tracking-wider text-white flex items-center gap-1.5">
                     <span className="w-2 h-2 rounded-full bg-[#38bdf8] animate-ping" />
-                    <span>{language === 'te' ? 'షెడ్యూల్డ్ లెక్కల హెచ్చరిక' : language === 'hi' ? 'शेड्यूल हिसाब अलर्ट' : 'Scheduled Hisaab Alert'}</span>
+                    <span>
+                      {activeNotificationBanner.mode === 'business'
+                        ? language === 'te' ? 'వ్యాపార లెక్కల హెచ్చరిక' : language === 'hi' ? 'व्यापार हिसाब अलर्ट' : 'Business Hisaab Alert'
+                        : activeNotificationBanner.mode === 'personal'
+                        ? language === 'te' ? 'వ్యక్తిగత ఖర్చుల హెచ్చరిక' : language === 'hi' ? 'पर्सनल खर्च अलर्ट' : 'Personal Expenses Alert'
+                        : language === 'te' ? 'సమగ్ర లెక్కల హెచ్చరిక' : language === 'hi' ? 'समग्र हिसाब अलर्ट' : 'Combined Hisaab Alert'}
+                    </span>
                     <span className="text-blue-300 font-mono font-normal">({activeNotificationBanner.time})</span>
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 mt-1.5">
-                  <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-lg bg-white/10 text-emerald-300 border border-emerald-500/30">
-                    {language === 'te' ? 'లేనా:' : language === 'hi' ? 'लेना:' : 'Lena:'} +{formatINR(activeNotificationBanner.lena)}
-                  </span>
-                  <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-lg bg-white/10 text-cyan-300 border border-cyan-500/30">
-                    {language === 'te' ? 'కస్టమర్ దేనా:' : language === 'hi' ? 'ग्राहक देना:' : 'Customer Dena:'} -{formatINR(activeNotificationBanner.customerDena)}
-                  </span>
-                  <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-lg bg-white/10 text-rose-300 border border-rose-500/30">
-                    {language === 'te' ? 'సప్లయర్ దేనా:' : language === 'hi' ? 'सप्लायर देना:' : 'Supplier Dena:'} -{formatINR(activeNotificationBanner.supplierDena)}
-                  </span>
-                  <span
-                    className={`text-xs font-mono font-bold px-2.5 py-0.5 rounded-lg border ${
-                      activeNotificationBanner.net >= 0
-                        ? 'bg-blue-500/20 text-white border-blue-400/40'
-                        : 'bg-rose-500/20 text-rose-200 border-rose-500/30'
-                    }`}
-                  >
-                    {language === 'te' ? 'నికర మొత్తం:' : language === 'hi' ? 'नेट बाकी:' : 'Net:'} {activeNotificationBanner.net >= 0 ? '+' : ''}
-                    {formatINR(activeNotificationBanner.net)}
-                  </span>
+                  {(activeNotificationBanner.mode === 'business' || activeNotificationBanner.mode === 'both') && (
+                    <>
+                      <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-lg bg-white/10 text-emerald-300 border border-emerald-500/30">
+                        {language === 'te' ? 'వ్యాపార లేనా:' : language === 'hi' ? 'व्यापार लेना:' : 'Business Lena:'} +{formatINR(activeNotificationBanner.lena)}
+                      </span>
+                      <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-lg bg-white/10 text-cyan-300 border border-cyan-500/30">
+                        {language === 'te' ? 'కస్టమర్ దేనా:' : language === 'hi' ? 'ग्राहक देना:' : 'Customer Dena:'} -{formatINR(activeNotificationBanner.customerDena)}
+                      </span>
+                      <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-lg bg-white/10 text-rose-300 border border-rose-500/30">
+                        {language === 'te' ? 'సప్లయర్ దేనా:' : language === 'hi' ? 'सप्लायर देना:' : 'Supplier Dena:'} -{formatINR(activeNotificationBanner.supplierDena)}
+                      </span>
+                      <span
+                        className={`text-xs font-mono font-bold px-2.5 py-0.5 rounded-lg border ${
+                          activeNotificationBanner.net >= 0
+                            ? 'bg-blue-500/20 text-white border-blue-400/40'
+                            : 'bg-rose-500/20 text-rose-200 border-rose-500/30'
+                        }`}
+                      >
+                        {language === 'te' ? 'నికర వ్యాపారం:' : language === 'hi' ? 'नेट व्यापार:' : 'Net Biz:'} {activeNotificationBanner.net >= 0 ? '+' : ''}
+                        {formatINR(activeNotificationBanner.net)}
+                      </span>
+                    </>
+                  )}
+
+                  {(activeNotificationBanner.mode === 'personal' || activeNotificationBanner.mode === 'both') && (
+                    <>
+                      <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-lg bg-purple-500/20 text-purple-300 border border-purple-500/30">
+                        {language === 'te' ? 'వ్యక్తిగత ఖర్చులు:' : language === 'hi' ? 'पर्सनल खर्च:' : 'Personal Spent:'} -{formatINR(activeNotificationBanner.personalTotal || 0)}
+                      </span>
+                      {activeNotificationBanner.personalBreakdown && (activeNotificationBanner.personalBreakdown.emi > 0) && (
+                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-lg bg-white/5 text-white/80 border border-white/10">
+                          EMI: {formatINR(activeNotificationBanner.personalBreakdown.emi)}
+                        </span>
+                      )}
+                    </>
+                  )}
                 </div>
               </div>
             </div>
@@ -2267,7 +2385,7 @@ export default function Dashboard() {
               </p>
 
               {/* Schedule Controls */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-white/80 uppercase mb-2">
                     {language === 'te' ? 'రిమైండర్ సమయం' : language === 'hi' ? 'रिमाइंडर का समय' : 'Reminder Time'}
@@ -2282,6 +2400,27 @@ export default function Dashboard() {
 
                 <div>
                   <label className="block text-xs font-bold text-white/80 uppercase mb-2">
+                    {language === 'te' ? 'కేటగిరీ ఎంపిక' : language === 'hi' ? 'श्रेणी का चयन' : 'Category Target'}
+                  </label>
+                  <select
+                    value={scheduleCategoryMode}
+                    onChange={(e) => setScheduleCategoryMode(e.target.value as any)}
+                    className="w-full glass-input rounded-2xl px-4 py-3 text-white text-base font-bold outline-none cursor-pointer bg-[#121316]"
+                  >
+                    <option value="both" className="bg-[#121316] text-white">
+                      {language === 'te' ? 'రెండు కేటగిరీలు (వ్యాపార & వ్యక్తిగత)' : language === 'hi' ? 'दोनों (व्यापार और पर्सनल)' : 'Both (Business & Personal)'}
+                    </option>
+                    <option value="business" className="bg-[#121316] text-white">
+                      {language === 'te' ? 'వ్యాపారం మాత్రమే (Business Only)' : language === 'hi' ? 'केवल व्यापार (Business)' : 'Business Khata Only'}
+                    </option>
+                    <option value="personal" className="bg-[#121316] text-white">
+                      {language === 'te' ? 'వ్యక్తిగత ఖర్చులు మాత్రమే (Personal Only)' : language === 'hi' ? 'केवल पर्सनल खर्च (Personal)' : 'Personal Expenses Only'}
+                    </option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-white/80 uppercase mb-2">
                     {language === 'te' ? 'పునరావృతం' : language === 'hi' ? 'आवृत्ति (फ्रीक्वेंसी)' : 'Frequency'}
                   </label>
                   <select
@@ -2291,17 +2430,17 @@ export default function Dashboard() {
                   >
                     <option value="daily" className="bg-[#121316] text-white">
                       {language === 'te'
-                        ? 'రోజువారీ లెక్కల ముగింపు'
+                        ? 'రోజువారీ ముగింపు (Daily)'
                         : language === 'hi'
-                        ? 'दैनिक टपरी समाप्ति'
-                        : 'Daily Tapri Close'}
+                        ? 'दैनिक समाप्ति (Daily)'
+                        : 'Daily Close'}
                     </option>
                     <option value="weekly" className="bg-[#121316] text-white">
                       {language === 'te'
-                        ? 'వారపు పరిష్కార దినం'
+                        ? 'వారపు దినం (Weekly)'
                         : language === 'hi'
-                        ? 'साप्ताहिक हिसाब दिन'
-                        : 'Weekly Settlement Day'}
+                        ? 'साप्ताहिक दिन (Weekly)'
+                        : 'Weekly Settlement'}
                     </option>
                   </select>
                 </div>
