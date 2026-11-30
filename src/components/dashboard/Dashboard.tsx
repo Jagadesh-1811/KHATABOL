@@ -477,11 +477,31 @@ export default function Dashboard() {
       }
       if (Notification.permission === 'granted') {
         try {
-          new Notification('Khatabol Daily Ledger Reminder', {
-            body: notifBody,
-            icon: '/favicon.ico',
-          });
-        } catch {}
+          // Mobile PWA standard: trigger via active service worker registration
+          if ('serviceWorker' in navigator) {
+            const reg = await navigator.serviceWorker.ready.catch(() => null);
+            if (reg && reg.showNotification) {
+              await reg.showNotification('Khatabol Daily Ledger Reminder', {
+                body: notifBody,
+                icon: '/icon-192.png',
+                badge: '/icon-72.png',
+                tag: 'ledger-daily-reminder',
+                });
+            } else {
+              new Notification('Khatabol Daily Ledger Reminder', {
+                body: notifBody,
+                icon: '/icon-192.png',
+              });
+            }
+          } else {
+            new Notification('Khatabol Daily Ledger Reminder', {
+              body: notifBody,
+              icon: '/icon-192.png',
+            });
+          }
+        } catch (notifErr) {
+          console.warn('Notification trigger fallback:', notifErr);
+        }
       }
     }
 

@@ -55,6 +55,7 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
   }, []);
 
   const getOrCreateVerifier = useCallback(() => {
+    // 1. Clear any existing instance
     if (recaptchaVerifierRef.current) {
       try {
         recaptchaVerifierRef.current.clear();
@@ -62,17 +63,29 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
       recaptchaVerifierRef.current = null;
     }
 
+    // 2. Recreate a clean container element to avoid grecaptcha caching in the DOM node
     if (typeof window !== 'undefined') {
-      const container = document.getElementById('recaptcha-container');
-      if (container) {
-        container.innerHTML = '';
+      const oldContainer = document.getElementById('recaptcha-container');
+      if (oldContainer && oldContainer.parentNode) {
+        const newContainer = document.createElement('div');
+        newContainer.id = 'recaptcha-container';
+        newContainer.className = 'my-0 p-0';
+        oldContainer.parentNode.replaceChild(newContainer, oldContainer);
       }
     }
 
+    // 3. Create fresh RecaptchaVerifier instance
     const verifier = new RecaptchaVerifier(auth, 'recaptcha-container', {
       size: 'invisible',
       callback: () => {},
-      'expired-callback': () => {},
+      'expired-callback': () => {
+        if (recaptchaVerifierRef.current) {
+          try {
+            recaptchaVerifierRef.current.clear();
+          } catch {}
+          recaptchaVerifierRef.current = null;
+        }
+      },
     });
 
     recaptchaVerifierRef.current = verifier;
