@@ -3,7 +3,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import ErrorOutlineRoundedIcon from '@mui/icons-material/ErrorOutlineRounded';
-import WhatsAppIcon from '@mui/icons-material/WhatsApp';
 import SmsRoundedIcon from '@mui/icons-material/SmsRounded';
 import LockOpenRoundedIcon from '@mui/icons-material/LockOpenRounded';
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
@@ -17,7 +16,6 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
   const [step, setStep] = useState<'phone' | 'otp'>('phone');
-  const [deliveryChannel, setDeliveryChannel] = useState<'whatsapp' | 'sms'>('whatsapp');
   const [loading, setLoading] = useState(false);
   const [loadingGoogle, setLoadingGoogle] = useState(false);
   const [error, setError] = useState('');
@@ -34,15 +32,14 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
     }
   }, [step]);
 
-  // Dispatch OTP via Twilio WhatsApp 1-on-1 Automation or SMS
-  const sendOtp = async (channelOverride?: 'whatsapp' | 'sms') => {
+  // Dispatch SMS OTP via Twilio
+  const sendOtp = async () => {
     const cleanPhone = phone.replace(/\D/g, '');
     if (cleanPhone.length !== 10) {
       setError('Please enter a valid 10-digit mobile number');
       return;
     }
 
-    const channel = channelOverride || deliveryChannel;
     setLoading(true);
     setError('');
     setInfoMessage('');
@@ -53,36 +50,34 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           phone: `+91${cleanPhone}`,
-          channel,
+          channel: 'sms',
         }),
       });
       const data = await res.json();
 
       if (!res.ok) {
-        throw new Error(data.error || 'Failed to dispatch OTP');
+        throw new Error(data.error || 'Failed to dispatch SMS verification code');
       }
 
       if (data.devOtp) {
-        setInfoMessage(`Test OTP: ${data.devOtp}`);
-      } else if (channel === 'whatsapp') {
-        setInfoMessage('✓ Verification code sent to your WhatsApp! Check your WhatsApp chat.');
+        setInfoMessage(`Test Verification Code: ${data.devOtp}`);
       } else {
-        setInfoMessage('✓ Verification code sent via SMS to your mobile inbox.');
+        setInfoMessage('✓ Verification code sent via SMS to your mobile number.');
       }
 
       setStep('otp');
     } catch (err: any) {
-      setError(err?.message || 'Failed to dispatch verification code. Please check your credentials in .env.local.');
+      setError(err?.message || 'Failed to dispatch verification code. Please check your network and try again.');
     } finally {
       setLoading(false);
     }
   };
 
-  // Verify OTP & log into Khatabol
+  // Verify SMS OTP
   const verifyOtp = async () => {
     const cleanOtp = otp.replace(/\D/g, '');
-    if (cleanOtp.length !== 6) {
-      setError('Please enter the 6-digit OTP');
+    if (cleanOtp.length < 4 || cleanOtp.length > 8) {
+      setError('Please enter the verification code received via SMS');
       return;
     }
 
@@ -101,16 +96,15 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
 
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || 'Invalid OTP code');
+        throw new Error(data.error || 'Invalid verification code');
       }
 
-      // Establish authenticated session
       if (data.user) {
         localStorage.setItem('khatabol_auth_user', JSON.stringify(data.user));
         window.location.reload();
       }
     } catch (err: any) {
-      setError(err?.message || 'OTP verification failed. Check the code and try again.');
+      setError(err?.message || 'Verification code failed. Please check and retry.');
     } finally {
       setLoading(false);
     }
@@ -132,12 +126,12 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
   };
 
   return (
-    <div className="min-h-screen bg-[#07080a] text-white flex items-center justify-center p-4 md:p-8 select-none relative overflow-hidden">
+    <div className="min-h-screen bg-[#07080a] text-white flex items-center justify-center p-3.5 sm:p-8 select-none relative overflow-hidden">
       {/* Background ambient lighting glows */}
-      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-white/5 rounded-full blur-[120px] pointer-events-none" />
+      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[450px] h-[450px] bg-white/5 rounded-full blur-[120px] pointer-events-none" />
 
-      {/* Main Authentication Glass Card */}
-      <div className="glass-surface border border-white/20 rounded-3xl shadow-2xl p-6 sm:p-8 md:p-10 w-full max-w-sm sm:max-w-md lg:max-w-lg relative z-10 backdrop-blur-2xl">
+      {/* Main Authentication Card */}
+      <div className="glass-surface border border-white/20 rounded-3xl shadow-2xl p-5 sm:p-8 md:p-10 w-full max-w-sm sm:max-w-md lg:max-w-lg relative z-10 backdrop-blur-2xl">
         {onBackToLanding && (
           <button
             type="button"
@@ -151,7 +145,7 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
 
         {/* Khatabol Branding Header */}
         <div className="text-center mb-6">
-          <div className="w-16 h-16 rounded-2xl mx-auto flex items-center justify-center text-white mb-3.5 shadow-[0_0_25px_rgba(255,255,255,0.15)] overflow-hidden">
+          <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl mx-auto flex items-center justify-center text-white mb-3 shadow-[0_0_25px_rgba(255,255,255,0.15)] overflow-hidden">
             <img
               src="/khatabol-icon-bw-dark.svg"
               alt="Khatabol Logo"
@@ -161,18 +155,18 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
           <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white font-num leading-none">
             Khatabol
           </h1>
-          <p className="text-xs sm:text-sm text-white/80 mt-1.5 font-semibold">
+          <p className="text-xs text-white/80 mt-1.5 font-semibold">
             Apna Hisaab, Apni Awaaz • 100% Voice Khata
           </p>
         </div>
 
-        {/* Primary Google Sign-In Action with Contacts Permission */}
+        {/* Primary Google Sign-In Action (High-Contrast, Responsive on Mobile) */}
         <div className="mb-6 space-y-3">
           <button
             type="button"
             onClick={handleGoogleSignIn}
             disabled={loadingGoogle}
-            className="w-full bg-white hover:bg-white/95 text-black font-extrabold py-3.5 px-4 rounded-2xl shadow-[0_0_25px_rgba(255,255,255,0.35)] active:scale-98 transition flex items-center justify-center gap-3 text-sm cursor-pointer disabled:opacity-60"
+            className="w-full bg-white hover:bg-neutral-100 text-black font-black py-3 sm:py-3.5 px-4 rounded-2xl shadow-[0_4px_25px_rgba(255,255,255,0.3)] active:scale-98 transition flex items-center justify-center gap-3 text-xs sm:text-sm cursor-pointer disabled:opacity-60 border border-white"
           >
             {loadingGoogle ? (
               <span className="flex items-center gap-2">
@@ -181,7 +175,7 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
               </span>
             ) : (
               <>
-                <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24">
+                <svg className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" viewBox="0 0 24 24">
                   <path
                     fill="#4285F4"
                     d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
@@ -207,7 +201,7 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
           <div className="flex items-center gap-3 my-4">
             <span className="flex-1 h-px bg-white/15" />
             <span className="text-[10px] font-bold uppercase tracking-widest text-white/50">
-              or WhatsApp / SMS OTP
+              or SMS login
             </span>
             <span className="flex-1 h-px bg-white/15" />
           </div>
@@ -219,9 +213,9 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
               <label className="block text-xs font-bold text-white/90 mb-2 uppercase tracking-wider">
                 Mobile Number
               </label>
-              <div className="flex gap-2.5">
-                <span className="flex items-center gap-2 px-3.5 glass-surface border border-white/20 rounded-2xl text-white font-bold text-sm shrink-0">
-                  <span className="w-5 h-3.5 rounded-xs overflow-hidden flex flex-col border border-white/30 shadow-xs">
+              <div className="flex gap-2">
+                <span className="flex items-center gap-1.5 px-3 glass-surface border border-white/20 rounded-2xl text-white font-bold text-xs sm:text-sm shrink-0">
+                  <span className="w-4 h-3 rounded-xs overflow-hidden flex flex-col border border-white/30 shadow-xs">
                     <span className="h-1/3 bg-[#FF9933] w-full" />
                     <span className="h-1/3 bg-white w-full flex items-center justify-center">
                       <span className="w-1 h-1 rounded-full bg-[#000080]" />
@@ -242,76 +236,33 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
                     }
                   }}
                   placeholder="98765 43210"
-                  className="flex-1 glass-input rounded-2xl px-4 py-3.5 text-white text-base font-bold outline-none placeholder-white/35"
+                  className="flex-1 glass-input rounded-2xl px-3.5 py-3 text-white text-sm sm:text-base font-bold outline-none placeholder-white/35"
                 />
               </div>
             </div>
 
-            {/* Delivery Channel Switcher (WhatsApp 1-on-1 vs SMS) */}
-            <div className="grid grid-cols-2 gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => setDeliveryChannel('whatsapp')}
-                className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
-                  deliveryChannel === 'whatsapp'
-                    ? 'bg-[#25D366]/20 border-[#25D366] text-[#25D366] font-black'
-                    : 'bg-white/5 border-white/15 text-white/70 hover:text-white'
-                }`}
-              >
-                <WhatsAppIcon sx={{ fontSize: 16 }} />
-                <span>WhatsApp OTP</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setDeliveryChannel('sms')}
-                className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
-                  deliveryChannel === 'sms'
-                    ? 'bg-blue-500/20 border-blue-400 text-blue-300 font-black'
-                    : 'bg-white/5 border-white/15 text-white/70 hover:text-white'
-                }`}
-              >
-                <SmsRoundedIcon sx={{ fontSize: 16 }} />
-                <span>SMS OTP</span>
-              </button>
-            </div>
-
             {error && (
-              <div className="p-3.5 rounded-2xl bg-rose-950/60 border border-rose-500/40 text-rose-200 font-bold text-xs flex items-start gap-2">
+              <div className="p-3 rounded-2xl bg-rose-950/60 border border-rose-500/40 text-rose-200 font-bold text-xs flex items-start gap-2">
                 <ErrorOutlineRoundedIcon sx={{ fontSize: 16 }} className="text-rose-400 shrink-0 mt-0.5" />
                 <span>{error}</span>
               </div>
             )}
 
             <button
-              onClick={() => sendOtp()}
+              onClick={sendOtp}
               disabled={phone.replace(/\D/g, '').length !== 10 || loading}
-              className={`w-full font-black py-4 rounded-2xl shadow-lg active:scale-98 transition disabled:opacity-40 text-sm flex items-center justify-center gap-2 cursor-pointer ${
-                deliveryChannel === 'whatsapp'
-                  ? 'bg-[#25D366] hover:bg-[#20ba59] text-black shadow-[#25D366]/20'
-                  : 'bg-white hover:bg-white/95 text-black'
-              }`}
+              className="w-full font-black py-3.5 sm:py-4 rounded-2xl shadow-lg active:scale-98 transition disabled:opacity-40 text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer bg-white hover:bg-neutral-100 text-black border border-white"
             >
-              {deliveryChannel === 'whatsapp' ? (
-                <WhatsAppIcon sx={{ fontSize: 20 }} />
-              ) : (
-                <SmsRoundedIcon sx={{ fontSize: 20 }} />
-              )}
-              <span>
-                {loading
-                  ? 'Sending Code...'
-                  : deliveryChannel === 'whatsapp'
-                  ? 'Send WhatsApp Verification Code'
-                  : 'Send SMS Verification Code'}
-              </span>
+              <SmsRoundedIcon sx={{ fontSize: 18 }} />
+              <span>{loading ? 'Sending Verification Code...' : 'Send OTP via SMS'}</span>
             </button>
           </div>
         ) : (
-          <div className="space-y-5">
+          <div className="space-y-4">
             <div>
               <div className="flex items-center justify-between mb-2">
                 <label className="text-xs font-bold text-white/90 uppercase tracking-wider">
-                  Enter 6-Digit Code
+                  Enter SMS Code
                 </label>
                 <span className="text-xs text-white/60 font-mono font-bold">+91 {phone}</span>
               </div>
@@ -322,12 +273,12 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
                 value={otp}
                 onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && otp.replace(/\D/g, '').length === 6 && !loading) {
+                  if (e.key === 'Enter' && otp.replace(/\D/g, '').length >= 4 && !loading) {
                     verifyOtp();
                   }
                 }}
                 placeholder="••••••"
-                className="w-full glass-input rounded-2xl px-4 py-3.5 text-white text-center text-2xl font-bold tracking-[0.35em] outline-none"
+                className="w-full glass-input rounded-2xl px-4 py-3 text-white text-center text-xl sm:text-2xl font-bold tracking-[0.35em] outline-none"
               />
             </div>
 
@@ -338,7 +289,7 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
             )}
 
             {error && (
-              <div className="p-3.5 rounded-2xl bg-rose-950/60 border border-rose-500/40 text-rose-200 font-bold text-xs flex items-start gap-2">
+              <div className="p-3 rounded-2xl bg-rose-950/60 border border-rose-500/40 text-rose-200 font-bold text-xs flex items-start gap-2">
                 <ErrorOutlineRoundedIcon sx={{ fontSize: 16 }} className="text-rose-400 shrink-0 mt-0.5" />
                 <span>{error}</span>
               </div>
@@ -346,8 +297,8 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
 
             <button
               onClick={verifyOtp}
-              disabled={otp.replace(/\D/g, '').length !== 6 || loading}
-              className="w-full bg-white hover:bg-white/95 text-black font-black py-4 rounded-2xl shadow-[0_0_25px_rgba(255,255,255,0.35)] active:scale-98 transition disabled:opacity-40 text-sm flex items-center justify-center gap-2 cursor-pointer"
+              disabled={otp.replace(/\D/g, '').length < 4 || loading}
+              className="w-full bg-white hover:bg-neutral-100 text-black font-black py-3.5 sm:py-4 rounded-2xl shadow-[0_0_25px_rgba(255,255,255,0.35)] active:scale-98 transition disabled:opacity-40 text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer border border-white"
             >
               <LockOpenRoundedIcon sx={{ fontSize: 18 }} />
               <span>{loading ? 'Verifying...' : 'Confirm Code & Enter'}</span>

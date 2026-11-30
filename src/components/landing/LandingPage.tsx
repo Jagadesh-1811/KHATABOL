@@ -31,57 +31,57 @@ export default function LandingPage({ onStartAuth, onGoogleLogin }: LandingPageP
   return (
     <div className="min-h-screen selection:bg-[#2563eb] selection:text-white font-sans overflow-x-hidden">
       
-      {/* ─── Sticky Floating Pill Navbar ─── */}
-      <header className="sticky top-4 inset-x-0 z-50 flex justify-center px-4 pointer-events-none mb-[-68px]">
-        <nav className="pointer-events-auto backdrop-blur-2xl bg-[#030712]/90 border border-white/20 rounded-full px-4 sm:px-6 py-2.5 flex items-center justify-between gap-4 sm:gap-8 shadow-[0_20px_45px_rgba(0,0,0,0.8),0_0_25px_rgba(37,99,235,0.25)] transition-all max-w-4xl w-full">
+      {/* ─── Sticky Floating Pill Navbar (Responsive for Mobile & Desktop) ─── */}
+      <header className="sticky top-3 sm:top-4 inset-x-0 z-50 flex justify-center px-3 sm:px-4 pointer-events-none mb-[-68px]">
+        <nav className="pointer-events-auto backdrop-blur-2xl bg-[#030712]/92 border border-white/20 rounded-full px-3.5 sm:px-6 py-2 sm:py-2.5 flex items-center justify-between gap-2 sm:gap-6 shadow-[0_20px_45px_rgba(0,0,0,0.85),0_0_25px_rgba(37,99,235,0.25)] transition-all max-w-4xl w-full">
           {/* Logo & Brand Name */}
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-full overflow-hidden shrink-0 shadow-md border border-white/20 bg-black">
+          <div className="flex items-center gap-2">
+            <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full overflow-hidden shrink-0 shadow-md border border-white/20 bg-black">
               <img src="/khatabol-icon-bw-dark.svg" alt="Khatabol Logo" className="w-full h-full object-cover" />
             </div>
             <div className="flex items-center gap-1.5">
-              <span className="font-num font-black text-lg text-white tracking-tight leading-none">Khatabol</span>
-              <span className="hidden sm:inline-block px-2 py-0.5 rounded-full bg-blue-500/20 text-[#38bdf8] text-[9px] font-mono font-bold tracking-wider uppercase border border-blue-400/30">
+              <span className="font-num font-black text-base sm:text-lg text-white tracking-tight leading-none">Khatabol</span>
+              <span className="hidden md:inline-block px-2 py-0.5 rounded-full bg-blue-500/20 text-[#38bdf8] text-[9px] font-mono font-bold tracking-wider uppercase border border-blue-400/30">
                 Voice OS
               </span>
             </div>
           </div>
 
           {/* Right Action Cluster: Language Switcher + Google Sign-In Pill */}
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             {/* Compact Language Switcher Pill */}
-            <div className="flex items-center bg-white/10 px-1 py-0.5 rounded-full border border-white/15 text-xs font-bold">
+            <div className="flex items-center bg-white/10 px-1 py-0.5 rounded-full border border-white/15 text-[11px] sm:text-xs font-bold">
               <button
                 type="button"
                 onClick={() => setLang('te')}
-                className={`px-2 py-0.5 rounded-full transition-all text-xs cursor-pointer ${lang === 'te' ? 'bg-white text-black font-extrabold shadow-sm' : 'text-white/70 hover:text-white'}`}
+                className={`px-1.5 sm:px-2 py-0.5 rounded-full transition-all cursor-pointer ${lang === 'te' ? 'bg-white text-black font-extrabold shadow-sm' : 'text-white/70 hover:text-white'}`}
               >
                 తె
               </button>
               <button
                 type="button"
                 onClick={() => setLang('hi')}
-                className={`px-2 py-0.5 rounded-full transition-all text-xs cursor-pointer ${lang === 'hi' ? 'bg-white text-black font-extrabold shadow-sm' : 'text-white/70 hover:text-white'}`}
+                className={`px-1.5 sm:px-2 py-0.5 rounded-full transition-all cursor-pointer ${lang === 'hi' ? 'bg-white text-black font-extrabold shadow-sm' : 'text-white/70 hover:text-white'}`}
               >
                 हि
               </button>
               <button
                 type="button"
                 onClick={() => setLang('en')}
-                className={`px-2 py-0.5 rounded-full transition-all text-xs cursor-pointer ${lang === 'en' ? 'bg-white text-black font-extrabold shadow-sm' : 'text-white/70 hover:text-white'}`}
+                className={`px-1.5 sm:px-2 py-0.5 rounded-full transition-all cursor-pointer ${lang === 'en' ? 'bg-white text-black font-extrabold shadow-sm' : 'text-white/70 hover:text-white'}`}
               >
                 EN
               </button>
             </div>
 
-            {/* Google Authentication Pill Button */}
+            {/* Google Authentication Pill Button (Optimized for Mobile) */}
             <button
               type="button"
               onClick={onGoogleLogin || onStartAuth}
-              className="flex items-center gap-2 px-4 sm:px-5 py-2 rounded-full bg-white text-black font-extrabold text-xs sm:text-sm shadow-[0_0_25px_rgba(255,255,255,0.4)] hover:bg-neutral-100 active:scale-95 transition-all cursor-pointer shrink-0"
+              className="flex items-center gap-1.5 sm:gap-2 px-3 sm:px-5 py-1.5 sm:py-2 rounded-full bg-white text-black font-extrabold text-xs sm:text-sm shadow-[0_0_20px_rgba(255,255,255,0.4)] hover:bg-neutral-100 active:scale-95 transition-all cursor-pointer shrink-0"
               title="Sign in with Google Account"
             >
-              <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
+              <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" viewBox="0 0 24 24">
                 <path
                   fill="#4285F4"
                   d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
@@ -99,7 +99,7 @@ export default function LandingPage({ onStartAuth, onGoogleLogin }: LandingPageP
                   d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
                 />
               </svg>
-              <span>Google Login</span>
+              <span>Login</span>
             </button>
           </div>
         </nav>

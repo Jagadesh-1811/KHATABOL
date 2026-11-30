@@ -12,7 +12,7 @@ export interface WhatsAppPaymentParams {
 }
 
 /**
- * Builds standard universal UPI intent link
+ * Builds universal standard UPI payment intent link
  */
 export function buildUpiIntentLink(params: {
   vendorUpiId: string;
@@ -29,7 +29,8 @@ export function buildUpiIntentLink(params: {
 }
 
 /**
- * Creates localized WhatsApp payment reminder message and direct wa.me link
+ * Creates highly professional, structured business WhatsApp payment reminders
+ * Formatted cleanly with shop branding, pending dues, items, and one-tap UPI pay link
  */
 export function generateWhatsAppPaymentLink(params: WhatsAppPaymentParams): {
   url: string;
@@ -46,30 +47,65 @@ export function generateWhatsAppPaymentLink(params: WhatsAppPaymentParams): {
     language = 'te',
   } = params;
 
-  // Format clean international phone number (India default prefix 91 if 10 digits)
   let cleanPhone = phoneNumber.replace(/[^\d]/g, '');
   if (cleanPhone.length === 10) {
     cleanPhone = `91${cleanPhone}`;
   }
 
+  const cleanStore = (vendorName || 'Khatabol Merchant').trim();
+  const cleanCustomer = (partyName || 'Customer').trim();
+  const formattedAmt = formatINR(amount);
   const upiLink = buildUpiIntentLink({
     vendorUpiId,
-    vendorName,
+    vendorName: cleanStore,
     amount,
-    note: `${item || 'Hisab'} - ${partyName}`,
+    note: `${item || 'Khata Due'} - ${cleanCustomer}`,
   });
-
-  const formattedAmt = formatINR(amount);
-  const itemText = item ? ` (${item})` : '';
 
   let message = '';
 
   if (language === 'te') {
-    message = `నమస్కారం ${partyName} గారు!\n${vendorName} వద్ద మీ పెండింగ్ బాకీ మొత్తం ${formattedAmt}${itemText}.\n\nదయచేసి క్రింది UPI లింక్ ద్వారా PhonePe లేదా Google Pay తో సులభంగా చెల్లించండి:\n${upiLink}\n\nధన్యవాదాలు!`;
+    message =
+`*నమస్కారం ${cleanCustomer} గారు!* 🙏
+
+🏪 *దుకాణం:* ${cleanStore}
+💰 *చెల్లించవలసిన పెండింగ్ మొత్తం:* *${formattedAmt}*${item ? `\n📦 *వివరాలు / వస్తువు:* ${item}` : ''}
+
+కింది లింక్ ద్వారా PhonePe, Google Pay లేదా Paytm తో సులభంగా చెల్లించండి:
+👉 ${upiLink}
+
+*UPI ID:* \`${vendorUpiId}\`
+
+సకాలంలో చెల్లించి మా వ్యాపారానికి సహకరించినందుకు ధన్యవాదాలు!
+— *${cleanStore}*`;
   } else if (language === 'hi') {
-    message = `नमस्ते ${partyName} जी!\n${vendorName} का बकाया हिसाब कुल ${formattedAmt}${itemText} है।\n\nकृपया नीचे दिए गए UPI लिंक पर क्लिक करके PhonePe या Google Pay से भुगतान करें:\n${upiLink}\n\nधन्यवाद!`;
+    message =
+`*नमस्ते ${cleanCustomer} जी!* 🙏
+
+🏪 *दुकान:* ${cleanStore}
+💰 *बकाया राशि (Pending Due):* *${formattedAmt}*${item ? `\n📦 *विवरण (Item):* ${item}` : ''}
+
+कृपया नीचे दिए गए UPI लिंक पर क्लिक करके PhonePe, Google Pay या Paytm से भुगतान करें:
+👉 ${upiLink}
+
+*UPI ID:* \`${vendorUpiId}\`
+
+समय पर भुगतान कर सहयोग देने के लिए धन्यवाद!
+— *${cleanStore}*`;
   } else {
-    message = `Hello ${partyName}!\nYour pending balance at ${vendorName} is ${formattedAmt}${itemText}.\n\nPlease pay easily via PhonePe / Google Pay using this UPI link:\n${upiLink}\n\nThank you!`;
+    message =
+`*Greetings ${cleanCustomer}!* 🙏
+
+🏪 *Store:* ${cleanStore}
+💰 *Total Pending Due:* *${formattedAmt}*${item ? `\n📦 *Item / Description:* ${item}` : ''}
+
+You can settle this payment easily with PhonePe, Google Pay, or Paytm using the link below:
+👉 ${upiLink}
+
+*UPI ID:* \`${vendorUpiId}\`
+
+Thank you for your valued business!
+— *${cleanStore}*`;
   }
 
   const encodedMessage = encodeURIComponent(message);
