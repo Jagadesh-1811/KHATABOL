@@ -455,29 +455,30 @@ export default function VoiceRecordingPage({
     let question = '';
     let statusText = '';
     if (language === 'te') {
-      question = `${readback}. మీరు దీనిని సేవ్ చేయాలా, లేదా క్యాన్సిల్ చేయాలా?`;
-      statusText = 'మీరు దీనిని సేవ్ చేయాలా, లేదా క్యాన్సిల్ చేయాలా?';
+      question = `${readback}. సేవ్ చేయాలా?`;
+      statusText = 'సేవ్ చేయాలా, లేదా క్యాన్సిల్ చేయాలా?';
     } else if (language === 'en') {
-      question = `${readback}. Did you need to save it, or did you need to cancel it?`;
-      statusText = 'Did you need to save it, or did you need to cancel it?';
+      question = `${readback}. Save it or cancel?`;
+      statusText = 'Save it, or cancel?';
     } else {
-      question = `${readback}. Kya aap ise save karna chahte hain, ya cancel karna chahte hain?`;
-      statusText = 'Kya aap ise save karna chahte hain, ya cancel karna chahte hain?';
+      question = `${readback}. Save karein ya cancel?`;
+      statusText = 'Save karein ya cancel?';
     }
 
     setConfirmStatusText(statusText);
 
-    // Speak the confirmation question first so microphone doesn't pick up the speaker's own audio
-    await speakText(question, language);
+    // Speak concise confirmation prompt in background without blocking interaction
+    speakText(question, language).catch(() => {});
 
-    // Only start listening for user voice answer after prompt audio finishes speaking
-    if (stageRef.current === 'asking_confirmation' && !hasActionTakenRef.current) {
+    // Start listening for user voice answer immediately so they can say "Save" without waiting!
+    if (!hasActionTakenRef.current) {
       listenForVoiceAnswer();
     }
   };
 
   const handleRetellVoice = async () => {
     cleanupConfirmationRecognizer();
+    stopSpeaking();
     const retellPrompt =
       language === 'te'
         ? 'సరే, సరైన వివరాలను మళ్ళీ చెప్పండి...'
@@ -576,7 +577,7 @@ export default function VoiceRecordingPage({
 
     try {
       const recognizer = new SpeechRecognition();
-      recognizer.continuous = true;
+      recognizer.continuous = false; // continuous: false is dramatically faster & more reliable on mobile Android
       recognizer.interimResults = true;
       recognizer.lang = langConfig.sarvamCode;
 
@@ -661,6 +662,7 @@ export default function VoiceRecordingPage({
     hasSavedRef.current = true;
     hasActionTakenRef.current = true;
     cleanupConfirmationRecognizer();
+    stopSpeaking();
     setExecuting(true);
     setStage('saved');
 
@@ -686,6 +688,7 @@ export default function VoiceRecordingPage({
 
   const handleCancelByVoice = async () => {
     cleanupConfirmationRecognizer();
+    stopSpeaking();
     setStage('cancelled');
     const cancelMsg =
       language === 'te'
@@ -926,17 +929,51 @@ export default function VoiceRecordingPage({
               </div>
             ) : null}
 
-            {/* Voice command hint - no buttons, fully voice-driven */}
-            <div className="mt-4 py-3 px-4 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center gap-2.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping shrink-0" />
-              <span className="text-[12px] font-bold text-white/80">
+            {/* Direct Instant Action Buttons for Mobile & Desktop */}
+            <div className="grid grid-cols-2 gap-3 mt-4">
+              <button
+                type="button"
+                onClick={handleCancelByVoice}
+                className="py-3 px-4 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/20 text-white font-extrabold text-sm flex items-center justify-center gap-2 active:scale-95 transition cursor-pointer shadow-lg"
+              >
+                <CloseRoundedIcon sx={{ fontSize: 18 }} className="text-rose-400" />
+                <span>{language === 'te' ? 'క్యాన్సిల్' : language === 'hi' ? 'कैंसिल' : 'Cancel'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleSaveByVoice}
+                className="py-3 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-white font-extrabold text-sm flex items-center justify-center gap-2 active:scale-95 transition cursor-pointer shadow-[0_4px_20px_rgba(16,185,129,0.4)]"
+              >
+                <CheckRoundedIcon sx={{ fontSize: 18 }} />
+                <span>{language === 'te' ? 'సేవ్ చేయండి' : language === 'hi' ? 'सेव करें' : 'Save'}</span>
+              </button>
+            </div>
+
+            {/* Quick Add Another Transaction */}
+            <div className="mt-2.5">
+              <button
+                type="button"
+                onClick={handleAddAnotherTransaction}
+                className="w-full py-2 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white/70 hover:text-white text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition cursor-pointer"
+              >
+                <AddRoundedIcon sx={{ fontSize: 15 }} />
+                <span>{language === 'te' ? 'సేవ్ చేసి తర్వాతి లావాదేవీ చెప్పండి' : language === 'hi' ? 'सेव करके अगला हिसाब बोलें' : 'Save & Add Next'}</span>
+              </button>
+            </div>
+
+            {/* Voice command hint */}
+            <div className="mt-3 py-2 px-3 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping shrink-0" />
+              <span className="text-[11px] font-bold text-white/70">
                 {language === 'te'
-                  ? '"సేవ్", "క్యాన్సిల్", లేదా "తప్పు" అని చెప్పండి'
-                  : language === 'en'
-                  ? 'Say "Save", "Cancel", or "Wrong" to retry'
-                  : '"Save", "Cancel" ya "Wrong" bolein'}
+                  ? 'లేదా మైక్‌లో "సేవ్", "క్యాన్సిల్" అని చెప్పండి'
+                  : language === 'hi'
+                  ? 'या माइक में "Save", "Cancel" बोलें'
+                  : 'Or say "Save" / "Cancel" by voice'}
               </span>
-            </div>          </div>
+            </div>
+          </div>
         )}
 
         {/* Phase 4: Voice Settlement Verification Dialogue (Asked 2-3 Times) */}

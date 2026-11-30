@@ -13,6 +13,7 @@ export function useVoice(
   const [voiceState, setVoiceState] = useState<VoiceState>({ status: 'idle' });
   const [liveTranscript, setLiveTranscript] = useState<string>('');
   const liveTranscriptRef = useRef<string>('');
+  const sessionFinalizedPrefixRef = useRef<string>('');
 
   const streamRef = useRef<MediaStream | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -30,6 +31,7 @@ export function useVoice(
     setVoiceState({ status: 'recording' });
     setLiveTranscript('');
     liveTranscriptRef.current = '';
+    sessionFinalizedPrefixRef.current = '';
     pcmChunksRef.current = [];
     recordStartTimeRef.current = Date.now();
     hasSpokenRef.current = false;
@@ -53,26 +55,21 @@ export function useVoice(
           sr.lang = langConfig.sarvamCode;
 
           sr.onresult = (event: any) => {
-            // Build FULL cumulative transcript from ALL results (interim + final)
-            // Web Speech API sends cumulative results: event.results[0..n] where each is a SpeechRecognitionResult.
-            // We concat all of them (not just new ones) to avoid sentence fragmentation when recognition restarts.
-            let currentText = '';
+            // Build cumulative transcript for current recognition session
+            let sessionText = '';
             for (let i = 0; i < event.results.length; i++) {
-              currentText += event.results[i][0].transcript + ' ';
+              sessionText += event.results[i][0].transcript + ' ';
             }
-            const trimmed = currentText.trim();
+            const trimmed = sessionText.trim();
             if (trimmed) {
-              // Always append to any previously accumulated text from past recognition sessions
-              // to prevent new sessions from resetting to empty on restart (the split-sentence bug)
-              const existingBase = liveTranscriptRef.current;
-              // If the new text starts fresh (recognition restarted), prepend the existing base
-              const combined = existingBase && !trimmed.startsWith(existingBase.substring(0, 10))
-                ? (existingBase + ' ' + trimmed).trim()
-                : trimmed;
+              const prefix = sessionFinalizedPrefixRef.current;
+              const combined = prefix ? `${prefix} ${trimmed}`.trim() : trimmed;
 
-              liveTranscriptRef.current = combined;
-              hasSpokenRef.current = true;
-              setLiveTranscript(combined);
+              if (combined !== liveTranscriptRef.current) {
+                liveTranscriptRef.current = combined;
+                hasSpokenRef.current = true;
+                setLiveTranscript(combined);
+              }
 
               // Reset silence timer on every new speech input (1.2 seconds for snappy response)
               if (silenceTimerRef.current) {
@@ -86,14 +83,13 @@ export function useVoice(
             }
           };
 
-          // Crucial: Do NOT bind onspeechend to premature stoppage!
-          // Chrome fires onspeechend after brief 200-300ms pauses between words.
-          // By relying on the 4.0-second silence timer above, sentences are never chopped in half.
-
           sr.onend = () => {
-            // Only restart if still recording — do NOT clear liveTranscriptRef so accumulated
-            // speech from previous session is preserved (prevents the split-sentence bug)
+            // If still recording when recognition session ends (e.g. mobile Chrome auto-stops),
+            // preserve prior speech in prefix and restart cleanly
             if (isRecordingActiveRef.current) {
+              if (liveTranscriptRef.current) {
+                sessionFinalizedPrefixRef.current = liveTranscriptRef.current;
+              }
               try {
                 sr.start();
               } catch {}
@@ -125,8 +121,8 @@ export function useVoice(
       audioCtxRef.current = audioCtx;
 
       const source = audioCtx.createMediaStreamSource(stream);
-      // Buffer size 4096, 1 input channel, 1 output channel
-      const processor = audioCtx.createScriptProcessor(4096, 1, 1);
+      // Buffer size 8192, 1 input channel, 1 output channel (halves CPU load on mobile)
+      const processor = audioCtx.createScriptProcessor(8192, 1, 1);
       processorRef.current = processor;
 
       processor.onaudioprocess = (e) => {
