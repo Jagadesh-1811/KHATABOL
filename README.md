@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🎙️ K H A T A B O L
+# KHATABOL
 ### *Apna Hisaab, Apni Awaaz*
 **The Zero-Friction Voice Operating System for India's 65 Million MSMEs**
 
@@ -12,32 +12,32 @@
 [![Vercel Deployed](https://img.shields.io/badge/Vercel-Production_Edge-000000?style=for-the-badge&logo=vercel)](https://vercel.com/)
 
 <p align="center">
-  <a href="#-the-problem">The Problem</a> •
-  <a href="#-the-solution-how-it-works">How It Works</a> •
-  <a href="#-core-capabilities">Capabilities</a> •
-  <a href="#-system-architecture">Architecture</a> •
-  <a href="#-quick-run-docker--local">Quick Start</a> •
-  <a href="#-cloud-deployment">Deployment</a> •
-  <a href="#-pitch-deck--whitepaper">Pitch Deck</a>
+  <a href="#the-problem">The Problem</a> •
+  <a href="#the-solution-how-it-works">How It Works</a> •
+  <a href="#core-capabilities">Capabilities</a> •
+  <a href="#system-architecture">Architecture</a> •
+  <a href="#quick-run-docker--local">Quick Start</a> •
+  <a href="#cloud-deployment">Deployment</a> •
+  <a href="#pitch-deck--whitepaper">Pitch Deck</a>
 </p>
 
 ---
 
 </div>
 
-## 💡 The Problem
+## The Problem
 
 Millions of local merchants, Kirana owners, and chai vendors in India lose **10–15 hours every week** writing paper ledgers or struggling with tedious mobile forms with grease or water on their hands.
 
-| Traditional Manual Khata | Traditional Mobile Apps | 🎙️ Khatabol Voice OS |
+| Traditional Manual Khata | Traditional Mobile Apps | Khatabol Voice OS |
 | :--- | :--- | :--- |
-| ❌ Torn, burnt, or lost paper notebooks | ⚠️ Requires 8+ manual clicks per entry | ⚡ **1 Voice Command (<2 seconds)** |
-| ❌ Impossible to calculate totals instantly | ⚠️ English/Hindi text-heavy forms | 🗣️ **Native Telugu, Hindi & English** |
-| ❌ Awkward collection conversations | ⚠️ Clunky manual reminders | 📲 **Instant automated WhatsApp + UPI links** |
+| Torn, burnt, or lost paper notebooks | Requires 8+ manual clicks per entry | **1 Voice Command (<2 seconds)** |
+| Impossible to calculate totals instantly | English/Hindi text-heavy forms | **Native Telugu, Hindi & English** |
+| Awkward collection conversations | Clunky manual reminders | **Instant automated WhatsApp + UPI links** |
 
 ---
 
-## ⚡ The Solution: How It Works
+## The Solution: How It Works
 
 ```
               ┌────────────────────────────────────────┐
@@ -68,30 +68,30 @@ Millions of local merchants, Kirana owners, and chai vendors in India lose **10�
 
 ---
 
-## ✨ Core Capabilities
+## Core Capabilities
 
-### 🗣️ Multi-Lingual Indic Voice Recognition
+### Multi-Lingual Indic Voice Recognition
 - Real-time speech understanding tuned for code-mixed everyday dialects:
   - **Telugu**: *"శ్రీను కి 200 ఇచ్చాను పాలు కోసం"*
   - **Hindi**: *"रमेश भाई ने ₹500 चाय का जमा कराया"*
   - **English**: *"Received 1200 from Suresh for morning snacks"*
 - Powered by **Sarvam AI (saaras:v2)** and high-performance multi-action intent parsers.
 
-### 🌊 Wispr Flow Acoustic Waveforms
+### Wispr Flow Acoustic Waveforms
 - Real-time audio streaming feedback using the official Wispr Flow voice mark and fluid animations.
 - Dynamic color feedback: Live pulsating sound waves during recording, instant haptic and audio confirmation on ledger save.
 
-### 📲 NPCI-Compliant UPI Deep-Links & WhatsApp Reminders
+### NPCI-Compliant UPI Deep-Links & WhatsApp Reminders
 - Generate instant `upi://pay` deep-links and dynamic QR codes with exact merchant VPA and transaction amounts.
 - Send WhatsApp collection reminders with ledger balance summaries in one tap.
 
-### 📱 Progressive Web App (PWA) & Offline Resiliency
+### Progressive Web App (PWA) & Offline Resiliency
 - Installable on desktop, Android, and iOS.
 - Dynamic Web Push Service Worker (`/firebase-messaging-sw.js`) that injects credentials at runtime without exposing static keys in Git.
 
 ---
 
-## 🛠️ System Architecture
+## System Architecture
 
 ```
 khatabol/
@@ -124,7 +124,7 @@ khatabol/
 
 ---
 
-## 🚀 Quick Run: Docker & Local
+## Quick Run: Docker & Local
 
 ### Option A: Run with Docker (Recommended)
 Start the entire stack in an isolated, production-ready container:
@@ -182,7 +182,7 @@ docker compose down
 
 ---
 
-## ☁️ Cloud Deployment (Vercel)
+## Cloud Deployment (Vercel)
 
 Khatabol is pre-configured for seamless 1-click deployment on **Vercel**:
 
@@ -193,18 +193,18 @@ Khatabol is pre-configured for seamless 1-click deployment on **Vercel**:
 
 ---
 
-## 📑 Pitch Deck & Business Whitepaper
+## Pitch Deck & Business Whitepaper
 
 Read our comprehensive breakdown covering:
 - **Target Market**: TAM ($1.8B) / SAM ($420M) / SOM ($45M) across India's Tier 2–4 retail trade.
 - **Unit Economics**: Free Tier (ad/UPI-funded) & Pro Tier (₹99/month for multi-store audio analytics).
-- **Risk Mitigation & Fallbacks**: Triple-layer redundancy (Sarvam AI ➔ Gemini 2.5 Flash ➔ Local Whisper offline).
+- **Risk Mitigation & Fallbacks**: Triple-layer redundancy (Sarvam AI -> Gemini 2.5 Flash -> Local Whisper offline).
 
-👉 **[Read the Full Pitch Deck (PITCH_DECK.md)](./PITCH_DECK.md)**
+[Read the Full Pitch Deck (PITCH_DECK.md)](./PITCH_DECK.md)
 
 ---
 
 <div align="center">
-  <p>Built with ❤️ for Indian MSMEs by <a href="https://github.com/Jagadesh-1811">Jagadesh-1811</a></p>
+  <p>Built for Indian MSMEs by <a href="https://github.com/Jagadesh-1811">Jagadesh-1811</a></p>
   <p>Licensed under the <a href="./LICENSE">MIT License</a></p>
 </div>
