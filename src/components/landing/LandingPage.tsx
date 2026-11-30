@@ -12,7 +12,6 @@ import WhatsAppIcon from '@mui/icons-material/WhatsApp';
 import PaymentsRoundedIcon from '@mui/icons-material/PaymentsRounded';
 import SecurityRoundedIcon from '@mui/icons-material/SecurityRounded';
 import CloudSyncRoundedIcon from '@mui/icons-material/CloudSyncRounded';
-import PlayCircleFilledRoundedIcon from '@mui/icons-material/PlayCircleFilledRounded';
 import RecordVoiceOverRoundedIcon from '@mui/icons-material/RecordVoiceOverRounded';
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
 import FlashOnRoundedIcon from '@mui/icons-material/FlashOnRounded';
@@ -28,7 +27,6 @@ export default function LandingPage({ onStartAuth, onGoogleLogin }: LandingPageP
   const [lang, setLang] = useState<'te' | 'hi' | 'en'>('te');
   const [islandSize, setIslandSize] = useState<DynamicIslandSize>('default');
   const [selectedFrame, setSelectedFrame] = useState<'graphite' | 'silver' | 'gold' | 'blue'>('silver');
-  const [iphoneScreen, setIphoneScreen] = useState<'app' | 'video'>('app');
 
   return (
     <div className="min-h-screen selection:bg-[#2563eb] selection:text-white font-sans overflow-x-hidden">
@@ -374,9 +372,9 @@ export default function LandingPage({ onStartAuth, onGoogleLogin }: LandingPageP
                   setIslandSize(next);
                 }}
               >
-                {/* iPhone Inside Screen: Multi-Screen Switcher (Live Ledger / Demo Video) */}
+                {/* iPhone Inside Screen: Live Ledger Screen */}
                 <div className="flex flex-col h-full bg-[#030712] text-white p-3.5 justify-between select-none">
-                  {/* Top Bar inside Phone: Title + Screen Switch Tabs */}
+                  {/* Top Bar inside Phone */}
                   <div className="space-y-2.5 pt-1">
                     <div className="flex items-center justify-between border-b border-white/10 pb-2">
                       <div className="flex items-center gap-1.5">
@@ -385,117 +383,62 @@ export default function LandingPage({ onStartAuth, onGoogleLogin }: LandingPageP
                         </div>
                         <span className="font-black text-xs font-num">Khatabol</span>
                       </div>
+                      <span className="text-[10px] font-mono text-white/50 px-2 py-0.5 rounded-full bg-white/5 border border-white/10">
+                        Live Ledger
+                      </span>
+                    </div>
 
-                      {/* Screen Switch Tabs */}
-                      <div className="flex items-center bg-white/10 p-0.5 rounded-full border border-white/15 text-[10px]">
-                        <button
-                          type="button"
-                          onClick={() => setIphoneScreen('app')}
-                          className={`px-2 py-0.5 rounded-full font-bold transition-all cursor-pointer ${
-                            iphoneScreen === 'app' ? 'bg-white text-black shadow-xs' : 'text-white/60 hover:text-white'
-                          }`}
-                        >
-                          Ledger
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setIphoneScreen('video')}
-                          className={`px-2 py-0.5 rounded-full font-bold transition-all cursor-pointer flex items-center gap-1 ${
-                            iphoneScreen === 'video' ? 'bg-white text-black shadow-xs' : 'text-white/60 hover:text-white'
-                          }`}
-                        >
-                          <PlayCircleFilledRoundedIcon sx={{ fontSize: 11 }} />
-                          <span>Video</span>
-                        </button>
+                    {/* Balance Display */}
+                    <div className="p-3 rounded-2xl bg-gradient-to-br from-blue-950/80 to-[#02050c] border border-blue-500/30 space-y-1">
+                      <span className="text-[9px] font-mono text-blue-300 font-bold uppercase tracking-wider block">
+                        Total Collectible (Lena)
+                      </span>
+                      <div className="flex items-baseline justify-between">
+                        <span className="text-xl font-black font-num text-white">₹ 4,850</span>
+                        <span className="text-[9px] text-emerald-400 font-bold bg-emerald-500/10 px-2 py-0.5 rounded-md">
+                          +₹80 Just now
+                        </span>
                       </div>
                     </div>
 
-                    {/* SCREEN 1: Live Voice Ledger App Screen */}
-                    {iphoneScreen === 'app' && (
-                      <div className="space-y-2.5">
-                        {/* Balance Display */}
-                        <div className="p-3 rounded-2xl bg-gradient-to-br from-blue-950/80 to-[#02050c] border border-blue-500/30 space-y-1">
-                          <span className="text-[9px] font-mono text-blue-300 font-bold uppercase tracking-wider block">
-                            Total Collectible (Lena)
-                          </span>
-                          <div className="flex items-baseline justify-between">
-                            <span className="text-xl font-black font-num text-white">₹ 4,850</span>
-                            <span className="text-[9px] text-emerald-400 font-bold bg-emerald-500/10 px-2 py-0.5 rounded-md">
-                              +₹80 Just now
-                            </span>
-                          </div>
-                        </div>
+                    {/* Mock voice transactions */}
+                    <div className="space-y-1.5">
+                      <span className="text-[9px] font-mono text-white/50 uppercase tracking-widest block">
+                        Recent Voice Entries
+                      </span>
 
-                        {/* Mock voice transactions */}
-                        <div className="space-y-1.5">
-                          <span className="text-[9px] font-mono text-white/50 uppercase tracking-widest block">
-                            Recent Voice Entries
-                          </span>
-
-                          <div className="p-2 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between text-xs">
-                            <div className="flex items-center gap-2">
-                              <div className="w-2 h-2 rounded-full bg-emerald-400" />
-                              <div>
-                                <p className="font-bold text-white text-[10px]">Ramesh Babu</p>
-                                <p className="text-[8px] text-white/50">4 Chai • Voice parsed</p>
-                              </div>
-                            </div>
-                            <span className="font-black text-emerald-300 font-num text-xs">+ ₹80</span>
-                          </div>
-
-                          <div className="p-2 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between text-xs">
-                            <div className="flex items-center gap-2">
-                              <div className="w-2 h-2 rounded-full bg-rose-400" />
-                              <div>
-                                <p className="font-bold text-white text-[10px]">Milk Supplier (Dairy)</p>
-                                <p className="text-[8px] text-white/50">20L Due Paid</p>
-                              </div>
-                            </div>
-                            <span className="font-black text-rose-300 font-num text-xs">- ₹1,200</span>
-                          </div>
-                        </div>
-
-                        {/* Voice Wave Interaction on Mockup */}
-                        <div className="p-2.5 rounded-2xl bg-white/5 border border-blue-500/20 text-center space-y-1 overflow-hidden">
-                          <div className="w-full h-8 flex items-center justify-center overflow-hidden">
-                            <InteractiveVoiceWave height={32} />
-                          </div>
-                          <p className="text-[10px] font-mono text-cyan-200">
-                            "Ramesh 80 rupees chai"
-                          </p>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* SCREEN 2: Demo Video Container Screen */}
-                    {iphoneScreen === 'video' && (
-                      <div className="h-[275px] rounded-2xl bg-neutral-950 border border-blue-500/30 overflow-hidden relative flex flex-col items-center justify-center text-center p-4 group">
-                        {/* Video Element or Placeholder with Play Interaction */}
-                        <div className="absolute inset-0 bg-gradient-to-t from-black via-blue-950/20 to-black/60 pointer-events-none" />
-                        
-                        {/* Optional HTML5 Video Support: simply point src to your video file */}
-                        <video
-                          className="absolute inset-0 w-full h-full object-cover opacity-60"
-                          playsInline
-                          loop
-                          muted
-                          autoPlay
-                          poster="/carousel-voice-work.svg"
-                        >
-                          <source src="/demo-video.mp4" type="video/mp4" />
-                        </video>
-
-                        <div className="relative z-10 space-y-2.5 flex flex-col items-center">
-                          <div className="w-12 h-12 rounded-full bg-white text-black flex items-center justify-center shadow-[0_0_25px_rgba(255,255,255,0.7)] group-hover:scale-110 transition-transform cursor-pointer">
-                            <PlayCircleFilledRoundedIcon sx={{ fontSize: 28 }} />
-                          </div>
+                      <div className="p-2 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between text-xs">
+                        <div className="flex items-center gap-2">
+                          <div className="w-2 h-2 rounded-full bg-emerald-400" />
                           <div>
-                            <p className="font-bold text-xs text-white">App Demo Video</p>
-                            <p className="text-[10px] text-blue-300 font-mono">Watch voice entry in action</p>
+                            <p className="font-bold text-white text-[10px]">Ramesh Babu</p>
+                            <p className="text-[8px] text-white/50">4 Chai • Voice parsed</p>
                           </div>
                         </div>
+                        <span className="font-black text-emerald-300 font-num text-xs">+ ₹80</span>
                       </div>
-                    )}
+
+                      <div className="p-2 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between text-xs">
+                        <div className="flex items-center gap-2">
+                          <div className="w-2 h-2 rounded-full bg-rose-400" />
+                          <div>
+                            <p className="font-bold text-white text-[10px]">Milk Supplier (Dairy)</p>
+                            <p className="text-[8px] text-white/50">20L Due Paid</p>
+                          </div>
+                        </div>
+                        <span className="font-black text-rose-300 font-num text-xs">- ₹1,200</span>
+                      </div>
+                    </div>
+
+                    {/* Voice Wave Interaction on Mockup */}
+                    <div className="p-2.5 rounded-2xl bg-white/5 border border-blue-500/20 text-center space-y-1 overflow-hidden">
+                      <div className="w-full h-8 flex items-center justify-center overflow-hidden">
+                        <InteractiveVoiceWave height={32} />
+                      </div>
+                      <p className="text-[10px] font-mono text-cyan-200">
+                        "Ramesh 80 rupees chai"
+                      </p>
+                    </div>
                   </div>
 
                   {/* Bottom App Trigger inside Mockup */}
