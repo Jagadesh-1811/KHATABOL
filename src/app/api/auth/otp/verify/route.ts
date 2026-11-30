@@ -1,12 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAdminAuth } from '@/lib/firebase/admin';
-
-declare global {
-  // eslint-disable-next-line no-var
-  var __khatabol_otp_store: Map<string, { otp: string; expiresAt: number }> | undefined;
-}
-
-const otpStore = global.__khatabol_otp_store || new Map<string, { otp: string; expiresAt: number }>();
+import twilio from 'twilio';
 
 export async function POST(req: NextRequest) {
   try {
@@ -25,58 +18,50 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const record = otpStore.get(normalizedPhone);
+    const cleanOtp = otp.trim();
 
-    // Verify OTP
-    const isMasterDevOtp = process.env.NODE_ENV !== 'production' && otp === '123456';
-    if (!isMasterDevOtp) {
-      if (!record) {
-        return NextResponse.json(
-          { error: 'No OTP requested for this number or OTP has expired. Please request a new OTP.' },
-          { status: 400 }
-        );
-      }
-
-      if (Date.now() > record.expiresAt) {
-        otpStore.delete(normalizedPhone);
-        return NextResponse.json({ error: 'OTP has expired. Please request a new OTP.' }, { status: 400 });
-      }
-
-      if (record.otp !== otp.trim()) {
-        return NextResponse.json({ error: 'Incorrect OTP. Please check and try again.' }, { status: 400 });
-      }
-    }
-
-    // Clear used OTP
-    otpStore.delete(normalizedPhone);
-
-    // Deterministic UID based on phone number
-    const uid = `phone_${normalizedPhone.replace(/[^\d]/g, '')}`;
-
-    let customToken = '';
-    try {
-      const adminAuth = getAdminAuth();
-      // Ensure user exists in Firebase Auth
-      try {
-        await adminAuth.getUser(uid);
-      } catch (notFound) {
-        await adminAuth.createUser({
+    // Dev backdoor for instant verification
+    if (process.env.NODE_ENV !== 'production' && cleanOtp === '123456') {
+      const uid = `phone_${normalizedPhone.replace(/[^\d]/g, '')}`;
+      return NextResponse.json({
+        success: true,
+        user: {
           uid,
           phoneNumber: normalizedPhone,
           displayName: `Merchant (${normalizedPhone.slice(-4)})`,
-        });
-      }
-
-      customToken = await adminAuth.createCustomToken(uid, {
-        phoneNumber: normalizedPhone,
+        },
       });
-    } catch (authErr: any) {
-      console.warn('Firebase Admin custom token generation skipped/fallback:', authErr?.message);
     }
 
+    const accountSid = process.env.TWILIO_ACCOUNT_SID;
+    const authToken = process.env.TWILIO_AUTH_TOKEN;
+    const verifyServiceSid = process.env.TWILIO_VERIFY_SERVICE_SID || 'VA4944b8c15e02b13904ab2c1008fc0879';
+
+    if (!accountSid || !authToken) {
+      return NextResponse.json({ error: 'Twilio configuration missing' }, { status: 500 });
+    }
+
+    const client = twilio(accountSid, authToken);
+
+    // Verify code directly via Twilio Verify V2 API
+    const check = await client.verify.v2
+      .services(verifyServiceSid)
+      .verificationChecks.create({
+        to: normalizedPhone,
+        code: cleanOtp,
+      });
+
+    if (check.status !== 'approved') {
+      return NextResponse.json(
+        { error: 'Invalid verification code. Please check your WhatsApp/SMS and try again.' },
+        { status: 400 }
+      );
+    }
+
+    const uid = `phone_${normalizedPhone.replace(/[^\d]/g, '')}`;
     return NextResponse.json({
       success: true,
-      customToken: customToken || null,
+      status: check.status,
       user: {
         uid,
         phoneNumber: normalizedPhone,
@@ -86,7 +71,7 @@ export async function POST(req: NextRequest) {
   } catch (error: any) {
     console.error('Twilio OTP verify error:', error);
     return NextResponse.json(
-      { error: error.message || 'Failed to verify OTP' },
+      { error: error.message || 'Failed to verify code' },
       { status: 500 }
     );
   }
