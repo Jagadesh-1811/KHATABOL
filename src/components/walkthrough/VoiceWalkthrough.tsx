@@ -412,19 +412,21 @@ export default function VoiceWalkthrough({
                   ? 'यह नाम व्हाट्सएप संदेश में ग्राहक को दिखाई देगा।'
                   : 'This name appears on the WhatsApp payment message sent to customers.'}
               </p>
-              <div className="relative">
+              <div className="relative flex items-center">
                 <input
                   type="text"
                   value={storeName}
                   onChange={(e) => setStoreName(e.target.value)}
                   placeholder="e.g. Ramesh Chai Tapri"
-                  className="w-full px-4 py-3 rounded-2xl bg-white/10 border border-white/20 text-white font-bold text-sm outline-none focus:border-white"
+                  className="w-full pl-4 pr-12 py-3.5 rounded-2xl bg-white/10 border border-white/20 text-white font-bold text-sm outline-none focus:border-white transition-all shadow-inner"
                 />
                 <button
                   type="button"
                   onClick={startVoiceInput}
-                  className={`absolute right-2.5 top-2.5 p-1.5 rounded-xl transition ${
-                    isListening ? 'bg-rose-500 text-white animate-ping' : 'bg-white/10 text-white/80 hover:text-white'
+                  className={`absolute right-2 p-2 rounded-xl transition-all cursor-pointer flex items-center justify-center ${
+                    isListening
+                      ? 'bg-rose-500 text-white shadow-[0_0_15px_rgba(244,63,94,0.6)]'
+                      : 'bg-white/10 hover:bg-white/20 text-white border border-white/10'
                   }`}
                   title="Speak store name"
                 >

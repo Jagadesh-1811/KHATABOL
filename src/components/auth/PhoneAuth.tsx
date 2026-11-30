@@ -1,13 +1,6 @@
 'use client';
 
-import { useState, useRef, useEffect, useCallback } from 'react';
-import {
-  signInWithCustomToken,
-  RecaptchaVerifier,
-  signInWithPhoneNumber,
-  ConfirmationResult,
-} from 'firebase/auth';
-import { auth } from '@/lib/firebase/client';
+import { useState, useRef, useEffect } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import ErrorOutlineRoundedIcon from '@mui/icons-material/ErrorOutlineRounded';
 import SmsRoundedIcon from '@mui/icons-material/SmsRounded';
@@ -23,14 +16,11 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
   const [step, setStep] = useState<'phone' | 'otp'>('phone');
-  const [useTwilio, setUseTwilio] = useState(true);
-  const [confirmation, setConfirmation] = useState<ConfirmationResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadingGoogle, setLoadingGoogle] = useState(false);
   const [error, setError] = useState('');
   const [infoMessage, setInfoMessage] = useState('');
 
-  const recaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null);
   const phoneInputRef = useRef<HTMLInputElement>(null);
   const otpInputRef = useRef<HTMLInputElement>(null);
 
@@ -43,53 +33,7 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
     }
   }, [step]);
 
-  // Clean up recaptcha on unmount
-  useEffect(() => {
-    return () => {
-      if (recaptchaVerifierRef.current) {
-        try {
-          recaptchaVerifierRef.current.clear();
-        } catch {}
-        recaptchaVerifierRef.current = null;
-      }
-    };
-  }, []);
-
-  const getOrCreateVerifier = useCallback(() => {
-    if (recaptchaVerifierRef.current) {
-      try {
-        recaptchaVerifierRef.current.clear();
-      } catch {}
-      recaptchaVerifierRef.current = null;
-    }
-
-    if (typeof window !== 'undefined') {
-      const oldContainer = document.getElementById('recaptcha-container');
-      if (oldContainer && oldContainer.parentNode) {
-        const newContainer = document.createElement('div');
-        newContainer.id = 'recaptcha-container';
-        newContainer.className = 'my-0 p-0';
-        oldContainer.parentNode.replaceChild(newContainer, oldContainer);
-      }
-    }
-
-    const verifier = new RecaptchaVerifier(auth, 'recaptcha-container', {
-      size: 'invisible',
-      callback: () => {},
-      'expired-callback': () => {
-        if (recaptchaVerifierRef.current) {
-          try {
-            recaptchaVerifierRef.current.clear();
-          } catch {}
-          recaptchaVerifierRef.current = null;
-        }
-      },
-    });
-
-    recaptchaVerifierRef.current = verifier;
-    return verifier;
-  }, []);
-
+  // 100% Twilio SMS OTP Sender
   const sendOtp = async () => {
     const cleanPhone = phone.replace(/\D/g, '');
     if (cleanPhone.length !== 10) {
@@ -101,56 +45,33 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
     setError('');
     setInfoMessage('');
 
-    // Strategy 1: Primary Twilio Gateway (No Google Cloud Billing requirement)
-    if (useTwilio) {
-      try {
-        const res = await fetch('/api/auth/otp/send', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ phone: `+91${cleanPhone}` }),
-        });
-        const data = await res.json();
-
-        if (!res.ok) {
-          throw new Error(data.error || 'Failed to send OTP via Twilio');
-        }
-
-        if (data.devOtp) {
-          setInfoMessage(`Test OTP: ${data.devOtp}`);
-        } else {
-          setInfoMessage('SMS OTP sent via Twilio! Please check your mobile inbox.');
-        }
-
-        setStep('otp');
-        setLoading(false);
-        return;
-      } catch (twilioErr: any) {
-        console.warn('Twilio send failed, attempting Firebase fallback:', twilioErr?.message);
-        // Fallback to Firebase Phone Auth if Twilio credentials not set
-        setUseTwilio(false);
-      }
-    }
-
-    // Strategy 2: Firebase Phone Auth fallback
     try {
-      const verifier = getOrCreateVerifier();
-      const result = await signInWithPhoneNumber(auth, `+91${cleanPhone}`, verifier);
-      setConfirmation(result);
-      setStep('otp');
-    } catch (err: unknown) {
-      if (recaptchaVerifierRef.current) {
-        try {
-          recaptchaVerifierRef.current.clear();
-        } catch {}
-        recaptchaVerifierRef.current = null;
+      const res = await fetch('/api/auth/otp/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: `+91${cleanPhone}` }),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to send OTP via Twilio service');
       }
-      const msg = err instanceof Error ? err.message : 'OTP send failed';
-      setError(msg);
+
+      if (data.devOtp) {
+        setInfoMessage(`Test OTP: ${data.devOtp}`);
+      } else {
+        setInfoMessage('SMS OTP sent via Twilio to your mobile! Please check your inbox.');
+      }
+
+      setStep('otp');
+    } catch (err: any) {
+      setError(err?.message || 'Twilio OTP service failed to send SMS. Check credentials in .env.');
     } finally {
       setLoading(false);
     }
   };
 
+  // 100% Twilio OTP Verifier
   const verifyOtp = async () => {
     const cleanOtp = otp.replace(/\D/g, '');
     if (cleanOtp.length !== 6) {
@@ -161,50 +82,30 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
     setLoading(true);
     setError('');
 
-    // Strategy 1: Verify via Twilio server route
-    if (useTwilio || !confirmation) {
-      try {
-        const res = await fetch('/api/auth/otp/verify', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            phone: `+91${phone.replace(/\D/g, '')}`,
-            otp: cleanOtp,
-          }),
-        });
+    try {
+      const res = await fetch('/api/auth/otp/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: `+91${phone.replace(/\D/g, '')}`,
+          otp: cleanOtp,
+        }),
+      });
 
-        const data = await res.json();
-        if (!res.ok) {
-          throw new Error(data.error || 'Invalid OTP code');
-        }
-
-        // If custom token returned from Firebase Admin, sign in to Firebase client
-        if (data.customToken) {
-          await signInWithCustomToken(auth, data.customToken);
-        } else if (data.user) {
-          // Direct login state fallback
-          localStorage.setItem('khatabol_auth_user', JSON.stringify(data.user));
-          window.location.reload();
-        }
-        return;
-      } catch (twVerifyErr: any) {
-        if (!confirmation) {
-          setError(twVerifyErr?.message || 'OTP verification failed');
-          setLoading(false);
-          return;
-        }
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Invalid OTP code');
       }
-    }
 
-    // Strategy 2: Verify via Firebase confirmation result
-    if (confirmation) {
-      try {
-        await confirmation.confirm(cleanOtp);
-      } catch (err: unknown) {
-        setError(err instanceof Error ? err.message : 'OTP verification failed. Check code and retry.');
-      } finally {
-        setLoading(false);
+      // Save user session for Firestore data access
+      if (data.user) {
+        localStorage.setItem('khatabol_auth_user', JSON.stringify(data.user));
+        window.location.reload();
       }
+    } catch (err: any) {
+      setError(err?.message || 'OTP verification failed. Check code and try again.');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -214,7 +115,6 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
     try {
       await signInWithGoogle();
     } catch (err: any) {
-      console.warn('Google sign in error:', err);
       if (err?.code === 'auth/popup-closed-by-user') {
         return;
       }
@@ -300,7 +200,7 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
           <div className="flex items-center gap-3 my-4">
             <span className="flex-1 h-px bg-white/15" />
             <span className="text-[10px] font-bold uppercase tracking-widest text-white/50">
-              or mobile OTP login
+              or Twilio SMS login
             </span>
             <span className="flex-1 h-px bg-white/15" />
           </div>
@@ -353,7 +253,7 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
               className="w-full bg-white/15 hover:bg-white/25 text-white font-black py-4 rounded-2xl border border-white/20 active:scale-98 transition disabled:opacity-40 text-sm flex items-center justify-center gap-2 cursor-pointer"
             >
               <SmsRoundedIcon sx={{ fontSize: 18 }} />
-              <span>{loading ? 'Sending SMS OTP...' : 'Send OTP via SMS'}</span>
+              <span>{loading ? 'Sending SMS OTP via Twilio...' : 'Send OTP via Twilio SMS'}</span>
             </button>
           </div>
         ) : (
@@ -416,9 +316,6 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
             </button>
           </div>
         )}
-
-        {/* Firebase invisible ReCAPTCHA container for fallback */}
-        <div id="recaptcha-container" className="my-0 p-0" />
       </div>
     </div>
   );
