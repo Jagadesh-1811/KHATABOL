@@ -38,6 +38,13 @@ export default function UpiPaymentLink({
 
   // Auto-resolve customer phone number from Google Contacts via access token
   useEffect(() => {
+    // 1. If entry already has a phone stored from voice entry or previous log
+    if (entry.partyPhone) {
+      setPhone(entry.partyPhone);
+      setMatchingContact(`Saved Contact (${entry.partyPhone})`);
+      return;
+    }
+
     const token = typeof window !== 'undefined' ? localStorage.getItem('google_access_token') : null;
     if (!token || !entry.partyName) return;
 
@@ -55,11 +62,13 @@ export default function UpiPaymentLink({
             setMatchingContact(`${data.matched.name} (${data.matched.phone})`);
           }
         }
-      } catch {}
+      } catch (err) {
+        console.warn('Google Contact auto-lookup error:', err);
+      }
     }
 
     lookupContact();
-  }, [entry.partyName]);
+  }, [entry.partyName, entry.partyPhone]);
 
   const generateLink = async () => {
     setLoading(true);

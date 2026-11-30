@@ -39,6 +39,7 @@ export interface Entry {
   uid: string;
   partyId?: string; // optional for expenses with no party
   partyName?: string; // denormalized for quick display
+  partyPhone?: string; // resolved phone number for 1-click WhatsApp
   kind: EntryKind;
   category: string;
   usageMode?: UsageMode;

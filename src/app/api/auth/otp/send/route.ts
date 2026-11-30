@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import twilio from 'twilio';
 
-// In-memory OTP storage with TTL fallback (or can use Firestore in production)
-// Key: normalized phone (e.g. +919876543210), Value: { otp, expiresAt }
 declare global {
   // eslint-disable-next-line no-var
   var __khatabol_otp_store: Map<string, { otp: string; expiresAt: number }> | undefined;
@@ -15,13 +13,13 @@ if (process.env.NODE_ENV !== 'production') {
 
 export async function POST(req: NextRequest) {
   try {
-    const { phone } = await req.json();
+    const { phone, channel = 'whatsapp' } = await req.json();
 
     if (!phone || typeof phone !== 'string') {
       return NextResponse.json({ error: 'Phone number is required' }, { status: 400 });
     }
 
-    // Normalize phone number (strip whitespace, ensure + prefix)
+    // Normalize phone number (e.g., +919876543210)
     let normalizedPhone = phone.trim().replace(/[\s-]/g, '');
     if (!normalizedPhone.startsWith('+')) {
       if (normalizedPhone.length === 10) {
@@ -40,33 +38,54 @@ export async function POST(req: NextRequest) {
 
     const accountSid = process.env.TWILIO_ACCOUNT_SID;
     const authToken = process.env.TWILIO_AUTH_TOKEN;
-    const twilioNumber = process.env.TWILIO_PHONE_NUMBER || '+17372508034';
 
     if (!accountSid || !authToken) {
       console.warn('Twilio credentials not configured in environment. Using development simulated OTP:', otp);
       return NextResponse.json({
         success: true,
-        message: 'OTP generated (Simulated - configure Twilio in .env for live SMS)',
+        message: 'OTP generated (Simulated - configure Twilio credentials in .env.local)',
         devOtp: process.env.NODE_ENV !== 'production' ? otp : undefined,
       });
     }
 
-    // Initialize Twilio client
     const client = twilio(accountSid, authToken);
 
-    const message = await client.messages.create({
-      body: `☕ Khatabol: Your login OTP is ${otp}. Valid for 5 minutes. Do not share this code.`,
-      from: twilioNumber,
-      to: normalizedPhone,
-    });
+    if (channel === 'whatsapp') {
+      // 1-on-1 Twilio WhatsApp message
+      // Note: Twilio Sandbox uses whatsapp:+14155238886 by default, or your custom Twilio WhatsApp number
+      const twilioWhatsAppNumber = process.env.TWILIO_WHATSAPP_NUMBER || 'whatsapp:+14155238886';
+      const toWhatsApp = `whatsapp:${normalizedPhone}`;
 
-    return NextResponse.json({
-      success: true,
-      messageId: message.sid,
-      message: 'OTP sent successfully to your mobile number',
-    });
+      const message = await client.messages.create({
+        body: `☕ *Khatabol Login OTP*\n\nYour 1-on-1 verification code is: *${otp}*\n\nThis code is valid for 5 minutes. Do not share it with anyone.`,
+        from: twilioWhatsAppNumber,
+        to: toWhatsApp,
+      });
+
+      return NextResponse.json({
+        success: true,
+        channel: 'whatsapp',
+        messageId: message.sid,
+        message: 'OTP sent directly to your WhatsApp!',
+      });
+    } else {
+      // Twilio carrier SMS channel
+      const twilioSmsNumber = process.env.TWILIO_PHONE_NUMBER || '+17372508034';
+      const message = await client.messages.create({
+        body: `☕ Khatabol: Your login OTP is ${otp}. Valid for 5 minutes.`,
+        from: twilioSmsNumber,
+        to: normalizedPhone,
+      });
+
+      return NextResponse.json({
+        success: true,
+        channel: 'sms',
+        messageId: message.sid,
+        message: 'OTP sent via SMS to your mobile number',
+      });
+    }
   } catch (error: any) {
-    console.error('Twilio OTP send error:', error);
+    console.error('Twilio OTP dispatch error:', error);
     return NextResponse.json(
       { error: error.message || 'Failed to send OTP via Twilio' },
       { status: 500 }

@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import ErrorOutlineRoundedIcon from '@mui/icons-material/ErrorOutlineRounded';
+import WhatsAppIcon from '@mui/icons-material/WhatsApp';
 import SmsRoundedIcon from '@mui/icons-material/SmsRounded';
 import LockOpenRoundedIcon from '@mui/icons-material/LockOpenRounded';
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
@@ -16,6 +17,7 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
   const [step, setStep] = useState<'phone' | 'otp'>('phone');
+  const [deliveryChannel, setDeliveryChannel] = useState<'whatsapp' | 'sms'>('whatsapp');
   const [loading, setLoading] = useState(false);
   const [loadingGoogle, setLoadingGoogle] = useState(false);
   const [error, setError] = useState('');
@@ -24,7 +26,6 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
   const phoneInputRef = useRef<HTMLInputElement>(null);
   const otpInputRef = useRef<HTMLInputElement>(null);
 
-  // Auto focus appropriate input
   useEffect(() => {
     if (step === 'phone') {
       phoneInputRef.current?.focus();
@@ -33,14 +34,15 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
     }
   }, [step]);
 
-  // 100% Twilio SMS OTP Sender
-  const sendOtp = async () => {
+  // Dispatch OTP via Twilio WhatsApp 1-on-1 Automation or SMS
+  const sendOtp = async (channelOverride?: 'whatsapp' | 'sms') => {
     const cleanPhone = phone.replace(/\D/g, '');
     if (cleanPhone.length !== 10) {
       setError('Please enter a valid 10-digit mobile number');
       return;
     }
 
+    const channel = channelOverride || deliveryChannel;
     setLoading(true);
     setError('');
     setInfoMessage('');
@@ -49,29 +51,34 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
       const res = await fetch('/api/auth/otp/send', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: `+91${cleanPhone}` }),
+        body: JSON.stringify({
+          phone: `+91${cleanPhone}`,
+          channel,
+        }),
       });
       const data = await res.json();
 
       if (!res.ok) {
-        throw new Error(data.error || 'Failed to send OTP via Twilio service');
+        throw new Error(data.error || 'Failed to dispatch OTP');
       }
 
       if (data.devOtp) {
         setInfoMessage(`Test OTP: ${data.devOtp}`);
+      } else if (channel === 'whatsapp') {
+        setInfoMessage('✓ Verification code sent to your WhatsApp! Check your WhatsApp chat.');
       } else {
-        setInfoMessage('SMS OTP sent via Twilio to your mobile! Please check your inbox.');
+        setInfoMessage('✓ Verification code sent via SMS to your mobile inbox.');
       }
 
       setStep('otp');
     } catch (err: any) {
-      setError(err?.message || 'Twilio OTP service failed to send SMS. Check credentials in .env.');
+      setError(err?.message || 'Failed to dispatch verification code. Please check your credentials in .env.local.');
     } finally {
       setLoading(false);
     }
   };
 
-  // 100% Twilio OTP Verifier
+  // Verify OTP & log into Khatabol
   const verifyOtp = async () => {
     const cleanOtp = otp.replace(/\D/g, '');
     if (cleanOtp.length !== 6) {
@@ -97,13 +104,13 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
         throw new Error(data.error || 'Invalid OTP code');
       }
 
-      // Save user session for Firestore data access
+      // Establish authenticated session
       if (data.user) {
         localStorage.setItem('khatabol_auth_user', JSON.stringify(data.user));
         window.location.reload();
       }
     } catch (err: any) {
-      setError(err?.message || 'OTP verification failed. Check code and try again.');
+      setError(err?.message || 'OTP verification failed. Check the code and try again.');
     } finally {
       setLoading(false);
     }
@@ -159,7 +166,7 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
           </p>
         </div>
 
-        {/* Primary Google Sign-In Action */}
+        {/* Primary Google Sign-In Action with Contacts Permission */}
         <div className="mb-6 space-y-3">
           <button
             type="button"
@@ -200,14 +207,14 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
           <div className="flex items-center gap-3 my-4">
             <span className="flex-1 h-px bg-white/15" />
             <span className="text-[10px] font-bold uppercase tracking-widest text-white/50">
-              or Twilio SMS login
+              or WhatsApp / SMS OTP
             </span>
             <span className="flex-1 h-px bg-white/15" />
           </div>
         </div>
 
         {step === 'phone' ? (
-          <div className="space-y-5">
+          <div className="space-y-4">
             <div>
               <label className="block text-xs font-bold text-white/90 mb-2 uppercase tracking-wider">
                 Mobile Number
@@ -240,6 +247,35 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
               </div>
             </div>
 
+            {/* Delivery Channel Switcher (WhatsApp 1-on-1 vs SMS) */}
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setDeliveryChannel('whatsapp')}
+                className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                  deliveryChannel === 'whatsapp'
+                    ? 'bg-[#25D366]/20 border-[#25D366] text-[#25D366] font-black'
+                    : 'bg-white/5 border-white/15 text-white/70 hover:text-white'
+                }`}
+              >
+                <WhatsAppIcon sx={{ fontSize: 16 }} />
+                <span>WhatsApp OTP</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setDeliveryChannel('sms')}
+                className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                  deliveryChannel === 'sms'
+                    ? 'bg-blue-500/20 border-blue-400 text-blue-300 font-black'
+                    : 'bg-white/5 border-white/15 text-white/70 hover:text-white'
+                }`}
+              >
+                <SmsRoundedIcon sx={{ fontSize: 16 }} />
+                <span>SMS OTP</span>
+              </button>
+            </div>
+
             {error && (
               <div className="p-3.5 rounded-2xl bg-rose-950/60 border border-rose-500/40 text-rose-200 font-bold text-xs flex items-start gap-2">
                 <ErrorOutlineRoundedIcon sx={{ fontSize: 16 }} className="text-rose-400 shrink-0 mt-0.5" />
@@ -248,12 +284,26 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
             )}
 
             <button
-              onClick={sendOtp}
+              onClick={() => sendOtp()}
               disabled={phone.replace(/\D/g, '').length !== 10 || loading}
-              className="w-full bg-white/15 hover:bg-white/25 text-white font-black py-4 rounded-2xl border border-white/20 active:scale-98 transition disabled:opacity-40 text-sm flex items-center justify-center gap-2 cursor-pointer"
+              className={`w-full font-black py-4 rounded-2xl shadow-lg active:scale-98 transition disabled:opacity-40 text-sm flex items-center justify-center gap-2 cursor-pointer ${
+                deliveryChannel === 'whatsapp'
+                  ? 'bg-[#25D366] hover:bg-[#20ba59] text-black shadow-[#25D366]/20'
+                  : 'bg-white hover:bg-white/95 text-black'
+              }`}
             >
-              <SmsRoundedIcon sx={{ fontSize: 18 }} />
-              <span>{loading ? 'Sending SMS OTP via Twilio...' : 'Send OTP via Twilio SMS'}</span>
+              {deliveryChannel === 'whatsapp' ? (
+                <WhatsAppIcon sx={{ fontSize: 20 }} />
+              ) : (
+                <SmsRoundedIcon sx={{ fontSize: 20 }} />
+              )}
+              <span>
+                {loading
+                  ? 'Sending Code...'
+                  : deliveryChannel === 'whatsapp'
+                  ? 'Send WhatsApp Verification Code'
+                  : 'Send SMS Verification Code'}
+              </span>
             </button>
           </div>
         ) : (
@@ -261,7 +311,7 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
             <div>
               <div className="flex items-center justify-between mb-2">
                 <label className="text-xs font-bold text-white/90 uppercase tracking-wider">
-                  Enter 6-Digit OTP
+                  Enter 6-Digit Code
                 </label>
                 <span className="text-xs text-white/60 font-mono font-bold">+91 {phone}</span>
               </div>
@@ -300,7 +350,7 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
               className="w-full bg-white hover:bg-white/95 text-black font-black py-4 rounded-2xl shadow-[0_0_25px_rgba(255,255,255,0.35)] active:scale-98 transition disabled:opacity-40 text-sm flex items-center justify-center gap-2 cursor-pointer"
             >
               <LockOpenRoundedIcon sx={{ fontSize: 18 }} />
-              <span>{loading ? 'Verifying OTP...' : 'Confirm OTP & Enter'}</span>
+              <span>{loading ? 'Verifying...' : 'Confirm Code & Enter'}</span>
             </button>
 
             <button
