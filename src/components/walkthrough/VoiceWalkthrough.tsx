@@ -38,7 +38,7 @@ interface VoiceWalkthroughProps {
 type StepKey = 'welcome' | 'language' | 'store_name' | 'usage_mode' | 'categories_explained' | 'upi_setup' | 'completed';
 
 export default function VoiceWalkthrough({
-  initialLanguage = 'te',
+  initialLanguage = 'en',
   initialStoreName = '',
   userPhone = '',
   userEmail = '',
@@ -115,10 +115,13 @@ export default function VoiceWalkthrough({
   // Immediate voiceover trigger whenever currentStep OR selectedLang changes
   useEffect(() => {
     stopSpeaking();
-    const text = getStepVoiceScript(currentStep, selectedLang);
-    speakText(text, selectedLang);
+    const timer = setTimeout(() => {
+      const text = getStepVoiceScript(currentStep, selectedLang);
+      speakText(text, selectedLang);
+    }, 120);
 
     return () => {
+      clearTimeout(timer);
       stopSpeaking();
     };
   }, [currentStep, selectedLang]);
@@ -131,9 +134,7 @@ export default function VoiceWalkthrough({
     if (typeof window !== 'undefined') {
       localStorage.setItem('khatabol_lang', lng);
     }
-    // Immediately play the confirmation & prompt in newly chosen language
-    const prompt = getStepVoiceScript('language', lng);
-    speakText(prompt, lng);
+
   };
 
   // Voice speech listener for interactive voice answering

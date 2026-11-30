@@ -402,19 +402,29 @@ function buildReadback(parsed: ParsedVoiceCommand, transcript: string, lang: Sup
 }
 
 let currentAudioPlayer: HTMLAudioElement | null = null;
+let currentAudioAbortController: AbortController | null = null;
 
 export function stopSpeaking() {
+  if (currentAudioAbortController) {
+    currentAudioAbortController.abort();
+    currentAudioAbortController = null;
+  }
   if (currentAudioPlayer) {
     try {
       currentAudioPlayer.pause();
       currentAudioPlayer.currentTime = 0;
+      currentAudioPlayer.src = '';
     } catch {}
     currentAudioPlayer = null;
   }
 }
 
 export function speakText(text: string, language: SupportedLanguage = 'hi'): Promise<void> {
+  // 1. Immediately abort any pending TTS fetch & stop any playing audio so sounds NEVER resound or overlap
   stopSpeaking();
+
+  const controller = new AbortController();
+  currentAudioAbortController = controller;
 
   return new Promise(async (resolve) => {
     try {
@@ -426,15 +436,16 @@ export function speakText(text: string, language: SupportedLanguage = 'hi'): Pro
           text,
           language: langConfig.sarvamCode,
         }),
+        signal: controller.signal,
       });
 
-      if (!res.ok) {
+      if (!res.ok || controller.signal.aborted) {
         resolve();
         return;
       }
 
       const { audioBase64 } = await res.json();
-      if (!audioBase64) {
+      if (!audioBase64 || controller.signal.aborted) {
         resolve();
         return;
       }
@@ -447,23 +458,36 @@ export function speakText(text: string, language: SupportedLanguage = 'hi'): Pro
       const blob = new Blob([bytes.buffer], { type: 'audio/wav' });
       const url = URL.createObjectURL(blob);
       const audio = new Audio(url);
+
+      if (controller.signal.aborted) {
+        URL.revokeObjectURL(url);
+        resolve();
+        return;
+      }
+
       currentAudioPlayer = audio;
 
-      // Crucial: Wait for the website audio to finish speaking through the speakers
-      // before resolving, so the microphone never records its own echo!
       audio.onended = () => {
-        currentAudioPlayer = null;
+        URL.revokeObjectURL(url);
+        if (currentAudioPlayer === audio) {
+          currentAudioPlayer = null;
+        }
         resolve();
       };
 
       audio.onerror = () => {
-        currentAudioPlayer = null;
+        URL.revokeObjectURL(url);
+        if (currentAudioPlayer === audio) {
+          currentAudioPlayer = null;
+        }
         resolve();
       };
 
       await audio.play();
-    } catch (err) {
-      console.warn('TTS playback error:', err);
+    } catch (err: any) {
+      if (err?.name !== 'AbortError') {
+        console.warn('TTS playback error:', err);
+      }
       currentAudioPlayer = null;
       resolve();
     }

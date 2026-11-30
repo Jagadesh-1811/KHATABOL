@@ -54,7 +54,7 @@ export default function Dashboard() {
   const [deleteConfirmInput, setDeleteConfirmInput] = useState('');
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [deleteError, setDeleteError] = useState('');
-  const [storeName, setStoreName] = useState('Khatabol Tapri');
+  const [storeName, setStoreName] = useState('');
   const [merchantUpiId, setMerchantUpiId] = useState('khatabol@upi');
   const [merchantPhone, setMerchantPhone] = useState('');
   const [voiceClearTarget, setVoiceClearTarget] = useState<{
@@ -62,7 +62,7 @@ export default function Dashboard() {
     amount: number;
     entryId: string;
   } | null>(null);
-  const [language, setLanguage] = useState<SupportedLanguage>('hi');
+  const [language, setLanguage] = useState<SupportedLanguage>('en');
   const [isDesktop, setIsDesktop] = useState(false);
 
   // Navigation & Usage Modes
@@ -477,7 +477,7 @@ export default function Dashboard() {
       }
       if (Notification.permission === 'granted') {
         try {
-          new Notification('Khatabol Tapri Daily Reminder', {
+          new Notification('Khatabol Daily Ledger Reminder', {
             body: notifBody,
             icon: '/favicon.ico',
           });
@@ -524,7 +524,7 @@ export default function Dashboard() {
         playNotificationChime();
         if ('Notification' in window && Notification.permission === 'granted') {
           try {
-            new Notification('Khatabol Tapri Daily Reminder', {
+            new Notification('Khatabol Daily Ledger Reminder', {
               body: `Daily ledger reminder (${scheduleTime})! Lena: ${formatINR(moneyGivenToCustomers)}, Customer Dena: ${formatINR(customerPayable)}, Supplier Dena: ${formatINR(borrowedMaterials)}, Net: ${formatINR(netPosition)}.`,
               icon: '/favicon.ico',
             });

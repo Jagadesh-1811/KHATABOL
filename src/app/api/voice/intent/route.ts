@@ -12,7 +12,7 @@ const SYSTEM_PROMPT = `You are an ultra-fast voice transaction parser for Khatab
 Parse the spoken words into exact JSON ONLY.
 
 CRITICAL RULES:
-1. The amount can be ANY number (e.g., 2, 5, 10, 15, 25, 35, 40, 60, 100, 120, 250, 500, 750, 1500, etc.). Extract the EXACT numerical amount spoken. Do not assume or default to 50 or any fixed amount.
+1. The amount can be ANY number (e.g., 2, 5, 10, 15, 25, 35, 40, 60, 100, 120, 250, 500, 750, 1500, etc.). Extract the EXACT numerical amount spoken. Do not assume or default to 50 or any fixed amount. NOTE: Voice speech-to-text frequently mistranscribes the word "rupees" as "peace", "piece", "pieces", or "pes" (e.g. "100 peace", "50 piece"). Treat these as currency amount in Rupees!
 2. The party name can be ANY customer or vendor name (e.g., Raju, Anil, Suresh, రమేష్, రాజు, सुरेश, etc.).
 3. Generic pronouns or nouns like "someone", "somebody", "person", "this person", "people", "guy", "they", "వ్యక్తి", "ఎవరో" are NOT party names. For generic speakers with no proper name, output party: null.
 4. LENDING & CREDIT RULES:
@@ -279,10 +279,24 @@ function extractAmountFromText(rawText: string): number | null {
   const clean = normalizeScriptNumerals(rawText.trim());
   const lower = clean.toLowerCase();
 
+  // Priority 0: Common speech-to-text mistranscriptions for rupees / per piece / rupaayalu
+  // e.g. "100 peace", "100 piece", "100 pieces", "100 rupes", "100 roopay"
+  const phoneticMistranscriptions = [
+    /(\d+(?:\.\d+)?)\s*(?:peace|piece|pieces|pes|rupes|roopay|roopees|rupaayilu|roopayi|roopayalu)/i,
+    /(?:peace|piece|pieces|pes|rupes|roopay|roopees|rupaayilu|roopayi|roopayalu)\s*(\d+(?:\.\d+)?)/i,
+  ];
+  for (const pat of phoneticMistranscriptions) {
+    const m = clean.match(pat);
+    if (m && m[1]) {
+      const val = parseFloat(m[1]);
+      if (!isNaN(val) && val > 0) return val;
+    }
+  }
+
   // Priority 1: Number explicitly attached to currency words/symbols
   const currencyPatterns = [
     /(?:₹|rs\.?|inr)\s*(\d+(?:\.\d+)?)/i,
-    /(\d+(?:\.\d+)?)\s*(?:₹|\/-|rs\.?|rupees?|rupaye?|rupaayi|rupya|రూపాయలు|రూపాయి|రూ|रुपये|रुपए|रु)/i,
+    /(\d+(?:\.\d+)?)\s*(?:₹|\/-|rs\.?|rupees?|rupaye?|rupaayi|rupya|peace|piece|pieces|pes|rupes|roopay|roopees|రూపాయలు|రూపాయి|రూ|रुपये|रुपए|रु)/i,
     /(\d+(?:\.\d+)?)\s*(?:ka|ki|ke|ku)\s*(?:hisaab|udhaar|chai|biscuit|samosa|ఖర్చు|అప్పు|లెక్క)/i,
     /(?:hisaab|udhaar|bill|ఖర్చు|అప్పు)\s*(\d+(?:\.\d+)?)/i,
   ];
