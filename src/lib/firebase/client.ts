@@ -1,48 +1,65 @@
-import { initializeApp, getApps, getApp } from 'firebase/app';
-import { getAuth } from 'firebase/auth';
-import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, Firestore } from 'firebase/firestore';
-import { getMessaging, isSupported } from 'firebase/messaging';
+import { initializeApp, getApps, getApp, FirebaseApp } from 'firebase/app';
+import { getAuth, Auth } from 'firebase/auth';
+import {
+  getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  Firestore,
+} from 'firebase/firestore';
+import { getMessaging, isSupported, Messaging } from 'firebase/messaging';
 
 const firebaseConfig = {
-  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
-  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
-  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
-  storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
-  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
+  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY || 'AIzaSyDemoFallbackKeyForClientInitKhatabol',
+  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || 'khatabol-app.firebaseapp.com',
+  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || 'khatabol-app',
+  storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || 'khatabol-app.appspot.com',
+  messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || '1234567890',
+  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID || '1:1234567890:web:abcdef123456',
 };
 
 // Initialize Firebase app singleton
-const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+export const app: FirebaseApp = getApps().length ? getApp() : initializeApp(firebaseConfig);
 
-export const auth = getAuth(app);
+export const auth: Auth = getAuth(app);
 
-// Disable reCAPTCHA app verification for localhost development so test numbers work instantly
-if (typeof window !== 'undefined' && window.location.hostname === 'localhost') {
-  auth.settings.appVerificationDisabledForTesting = true;
-}
-
-// Safe Firestore singleton that prevents hot-reloading duplicate initialization errors
-function getFirestoreInstance(): Firestore {
-  try {
-    return getFirestore(app);
-  } catch {
-    // If not yet initialized, initialize with local cache
-    return initializeFirestore(app, {
-      localCache: typeof window !== 'undefined'
-        ? persistentLocalCache({ tabManager: persistentMultipleTabManager() })
-        : undefined,
-    });
+// Disable reCAPTCHA app verification for localhost, 127.0.0.1, or local LAN IP so test phone auth works seamlessly
+if (typeof window !== 'undefined') {
+  const host = window.location.hostname;
+  if (host === 'localhost' || host === '127.0.0.1' || host.startsWith('192.168.') || host.startsWith('10.')) {
+    try {
+      auth.settings.appVerificationDisabledForTesting = true;
+    } catch {}
   }
 }
 
-export const db = getFirestoreInstance();
+// Initialize Firestore with persistent multi-tab local cache FIRST
+// If already initialized (e.g. during Next.js client-side re-renders or HMR), retrieve existing instance cleanly
+function getFirestoreInstance(): Firestore {
+  try {
+    return initializeFirestore(app, {
+      localCache:
+        typeof window !== 'undefined'
+          ? persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+          : undefined,
+    });
+  } catch {
+    return getFirestore(app);
+  }
+}
 
-// Firebase Cloud Messaging (browser only)
-export const getMessagingInstance = async () => {
-  const supported = await isSupported();
-  if (!supported) return null;
-  return getMessaging(app);
+export const db: Firestore = getFirestoreInstance();
+
+// Firebase Cloud Messaging (browser only, with safe SSR & error handling)
+export const getMessagingInstance = async (): Promise<Messaging | null> => {
+  try {
+    if (typeof window === 'undefined') return null;
+    const supported = await isSupported().catch(() => false);
+    if (!supported) return null;
+    return getMessaging(app);
+  } catch {
+    return null;
+  }
 };
 
 export default app;
