@@ -32,8 +32,8 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Build the dynamic personalized message
-    const { message, upiLink } = generateWhatsAppPaymentLink({
+    // Build the dynamic personalized message and direct wa.me link
+    const { message, upiLink, url } = generateWhatsAppPaymentLink({
       phoneNumber: cleanPhone,
       partyName: partyName || 'Customer',
       amount: Number(amount),
@@ -50,33 +50,51 @@ export async function POST(req: NextRequest) {
     if (!accountSid || !authToken) {
       return NextResponse.json({
         success: true,
-        simulated: true,
-        message: 'Twilio credentials not found. Message simulated in development.',
+        method: 'direct_link',
+        whatsappUrl: url,
+        message: 'Opening WhatsApp with pre-filled payment message...',
         content: message,
         upiLink,
       });
     }
 
-    const client = twilio(accountSid, authToken);
+    try {
+      const client = twilio(accountSid, authToken);
 
-    // Send direct 1-on-1 automated WhatsApp message from Twilio number
-    const result = await client.messages.create({
-      body: message,
-      from: twilioWhatsAppNumber,
-      to: `whatsapp:${cleanPhone}`,
-    });
+      // Attempt Twilio automated dispatch
+      const result = await client.messages.create({
+        body: message,
+        from: twilioWhatsAppNumber,
+        to: `whatsapp:${cleanPhone}`,
+      });
 
-    return NextResponse.json({
-      success: true,
-      messageSid: result.sid,
-      message: 'Automated WhatsApp payment message dispatched successfully via Twilio!',
-      recipient: cleanPhone,
-      upiLink,
-    });
+      return NextResponse.json({
+        success: true,
+        method: 'twilio',
+        messageSid: result.sid,
+        message: 'Automated WhatsApp payment message dispatched successfully via Twilio!',
+        recipient: cleanPhone,
+        upiLink,
+        whatsappUrl: url,
+      });
+    } catch (twilioErr: any) {
+      // If Twilio blocks custom text (Error 21654: ContentSid Required on trial), gracefully fallback to instant WhatsApp link!
+      console.warn('Twilio WhatsApp API rejected raw text, providing instant WhatsApp direct link:', twilioErr?.message);
+
+      return NextResponse.json({
+        success: true,
+        method: 'direct_link',
+        whatsappUrl: url,
+        message: 'Opening WhatsApp with your personalized bill...',
+        content: message,
+        upiLink,
+        warning: twilioErr?.message,
+      });
+    }
   } catch (error: any) {
-    console.error('Twilio WhatsApp automated dispatch error:', error);
+    console.error('WhatsApp dispatch error:', error);
     return NextResponse.json(
-      { error: error.message || 'Failed to dispatch WhatsApp message via Twilio' },
+      { error: error.message || 'Failed to dispatch WhatsApp message' },
       { status: 500 }
     );
   }

@@ -15,7 +15,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Sarvam API key not configured' }, { status: 500 });
     }
 
-    // Official modern Sarvam Bulbul v3 request
+    // Official modern Sarvam Bulbul v3 request with faster pace and timeout
     const response = await fetch(SARVAM_TTS_URL, {
       method: 'POST',
       headers: {
@@ -27,8 +27,9 @@ export async function POST(req: NextRequest) {
         language_code: language,
         model: 'bulbul:v3',
         speaker: 'shubh',
-        pace: 1.0,
+        pace: 1.15,
       }),
+      signal: AbortSignal.timeout(3500),
     });
 
     if (!response.ok) {

@@ -11,10 +11,11 @@ import TimerRoundedIcon from '@mui/icons-material/TimerRounded';
 
 interface PhoneAuthProps {
   onBackToLanding?: () => void;
+  onLoginSuccess?: (user: any) => void;
 }
 
-export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
-  const { signInWithGoogle } = useAuth();
+export default function PhoneAuth({ onBackToLanding, onLoginSuccess }: PhoneAuthProps) {
+  const { signInWithGoogle, setPhoneUser } = useAuth();
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
   const [step, setStep] = useState<'phone' | 'otp'>('phone');
@@ -128,7 +129,11 @@ export default function PhoneAuth({ onBackToLanding }: PhoneAuthProps) {
       }
 
       if (data.user) {
-        localStorage.setItem('khatabol_auth_user', JSON.stringify(data.user));
+        if (typeof window !== 'undefined') {
+          localStorage.setItem('khatabol_auth_user', JSON.stringify(data.user));
+        }
+        setPhoneUser?.(data.user);
+        onLoginSuccess?.(data.user);
         window.location.reload();
       }
     } catch (err: any) {

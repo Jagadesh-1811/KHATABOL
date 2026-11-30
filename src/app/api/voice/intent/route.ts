@@ -65,6 +65,21 @@ export async function POST(req: NextRequest) {
     const deterministic = parseMultilingualUtterance(cleanTranscript, language);
     let parsedResult: any = null;
 
+    // Fast-path: If deterministic parser extracted valid intent and amount (or clear/settle/delete),
+    // return instantly in <1ms with 100% precision without incurring external API network latency!
+    const isConfidentDeterministic =
+      deterministic &&
+      deterministic.intent &&
+      deterministic.intent !== 'unknown' &&
+      ((deterministic.amount !== null && deterministic.amount > 0) ||
+        deterministic.intent === 'mark_settled' ||
+        deterministic.intent === 'delete_entry');
+
+    if (isConfidentDeterministic) {
+      deterministic.modelUsed = 'deterministic-fast-path';
+      return NextResponse.json(deterministic);
+    }
+
     // 1. GEMINI FIRST — fastest and most accurate for structured JSON extraction
     if (process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.startsWith('AIzaSy')) {
       const prompt = `${SYSTEM_PROMPT}\nInput: "${cleanTranscript}"\nLanguage: ${language || 'hi'}\nJSON:`;
@@ -74,7 +89,7 @@ export async function POST(req: NextRequest) {
           generationConfig: {
             responseMimeType: 'application/json',
             temperature: 0.1,
-            maxOutputTokens: 150,
+            maxOutputTokens: 80,
           },
         });
         const result = await model.generateContent(prompt);

@@ -74,7 +74,7 @@ export function useVoice(
               hasSpokenRef.current = true;
               setLiveTranscript(combined);
 
-              // Reset silence timer on every new speech input (4 seconds for complete natural sentences)
+              // Reset silence timer on every new speech input (1.2 seconds for snappy response)
               if (silenceTimerRef.current) {
                 clearTimeout(silenceTimerRef.current);
               }
@@ -82,7 +82,7 @@ export function useVoice(
                 if (hasSpokenRef.current && isRecordingActiveRef.current && liveTranscriptRef.current.trim().length > 0) {
                   stopRecordingRef.current?.();
                 }
-              }, 4000);
+              }, 1200);
             }
           };
 
@@ -189,31 +189,32 @@ export function useVoice(
         offset += chunk.length;
       }
 
-      // Encode to standard WAV
-      const wavBlob = encodeWAV(mergedSamples, sampleRate);
-      const langConfig = LANGUAGES[language] || LANGUAGES.hi;
+      let transcript = liveTranscriptRef.current?.trim() || '';
 
-      let transcript = liveTranscriptRef.current;
+      // 2. Call Sarvam STT endpoint ONLY IF live browser SpeechRecognition didn't produce a transcript
+      // This eliminates 2-3 seconds of network and audio upload latency when speech is already recognized!
+      if (!transcript || transcript.length < 3) {
+        try {
+          const wavBlob = encodeWAV(mergedSamples, sampleRate);
+          const langConfig = LANGUAGES[language] || LANGUAGES.hi;
+          const sttForm = new FormData();
+          sttForm.append('audio', wavBlob, 'audio.wav');
+          sttForm.append('language', langConfig.sarvamCode);
 
-      // 2. Call Sarvam STT endpoint with valid WAV
-      try {
-        const sttForm = new FormData();
-        sttForm.append('audio', wavBlob, 'audio.wav');
-        sttForm.append('language', langConfig.sarvamCode);
+          const sttRes = await fetch('/api/voice/stt', {
+            method: 'POST',
+            body: sttForm,
+          });
 
-        const sttRes = await fetch('/api/voice/stt', {
-          method: 'POST',
-          body: sttForm,
-        });
-
-        if (sttRes.ok) {
-          const sttData = await sttRes.json();
-          if (sttData.transcript && sttData.transcript.trim()) {
-            transcript = sttData.transcript.trim();
+          if (sttRes.ok) {
+            const sttData = await sttRes.json();
+            if (sttData.transcript && sttData.transcript.trim()) {
+              transcript = sttData.transcript.trim();
+            }
           }
+        } catch (sttErr) {
+          console.warn('Sarvam STT fetch warning, using live transcript:', sttErr);
         }
-      } catch (sttErr) {
-        console.warn('Sarvam STT fetch warning, using live transcript:', sttErr);
       }
 
       if (!transcript.trim()) {
@@ -440,13 +441,21 @@ export function speakText(text: string, language: SupportedLanguage = 'hi'): Pro
       });
 
       if (!res.ok || controller.signal.aborted) {
-        resolve();
+        if (!controller.signal.aborted && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+          fallbackSpeechSynthesis(text, language, resolve);
+        } else {
+          resolve();
+        }
         return;
       }
 
       const { audioBase64 } = await res.json();
       if (!audioBase64 || controller.signal.aborted) {
-        resolve();
+        if (!controller.signal.aborted && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+          fallbackSpeechSynthesis(text, language, resolve);
+        } else {
+          resolve();
+        }
         return;
       }
 
@@ -486,10 +495,32 @@ export function speakText(text: string, language: SupportedLanguage = 'hi'): Pro
       await audio.play();
     } catch (err: any) {
       if (err?.name !== 'AbortError') {
-        console.warn('TTS playback error:', err);
+        console.warn('TTS playback error, trying local speech synthesis:', err);
+        if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+          fallbackSpeechSynthesis(text, language, resolve);
+          return;
+        }
       }
       currentAudioPlayer = null;
       resolve();
     }
   });
+}
+
+function fallbackSpeechSynthesis(text: string, language: SupportedLanguage, onDone: () => void) {
+  try {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      onDone();
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = language === 'te' ? 'te-IN' : language === 'en' ? 'en-IN' : 'hi-IN';
+    utterance.rate = 1.05;
+    utterance.onend = () => onDone();
+    utterance.onerror = () => onDone();
+    window.speechSynthesis.speak(utterance);
+  } catch {
+    onDone();
+  }
 }

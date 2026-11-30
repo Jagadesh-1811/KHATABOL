@@ -7,7 +7,7 @@ import PhoneAuth from '@/components/auth/PhoneAuth';
 import Dashboard from '@/components/dashboard/Dashboard';
 
 export default function Home() {
-  const { user, loading, signInWithGoogle } = useAuth();
+  const { user, loading, signInWithGoogle, setPhoneUser } = useAuth();
   const [showAuth, setShowAuth] = useState(false);
 
   if (loading) {
@@ -33,7 +33,12 @@ export default function Home() {
 
   // If user clicked login/signup, show auth screen
   if (showAuth) {
-    return <PhoneAuth onBackToLanding={() => setShowAuth(false)} />;
+    return (
+      <PhoneAuth
+        onBackToLanding={() => setShowAuth(false)}
+        onLoginSuccess={(u) => setPhoneUser(u)}
+      />
+    );
   }
 
   // Default initial public view: Landing Page with Floating Pill Nav and Google Auth

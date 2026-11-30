@@ -97,13 +97,19 @@ export default function UpiPaymentLink({
       const data = await res.json();
 
       if (!res.ok) {
-        throw new Error(data.error || 'Failed to dispatch WhatsApp message via Twilio');
+        throw new Error(data.error || 'Failed to dispatch WhatsApp message');
       }
 
       setSentSuccess(true);
+
+      // If Twilio sandbox blocked outbound custom body (requires Content SID on trial), automatically open pre-filled WhatsApp link
+      if (data.method === 'direct_link' && data.whatsappUrl && typeof window !== 'undefined') {
+        window.open(data.whatsappUrl, '_blank');
+      }
+
       setTimeout(() => {
         onClose();
-      }, 2500);
+      }, 2000);
     } catch (err: any) {
       setError(err?.message || 'Failed to send WhatsApp message. Please check Twilio configuration.');
     } finally {

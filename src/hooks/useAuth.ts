@@ -74,11 +74,17 @@ export function useAuth() {
         }
         setUser(appUser);
       } else {
-        if (typeof window !== 'undefined') {
-          localStorage.removeItem('khatabol_auth_user');
-          localStorage.removeItem('khatabol_jwt');
+        // If Firebase Auth is empty, check if we have a verified phone session stored in localStorage!
+        const existingSession = getInitialUser();
+        if (existingSession && (existingSession.phoneNumber || existingSession.uid.startsWith('phone_'))) {
+          setUser(existingSession);
+        } else {
+          if (typeof window !== 'undefined') {
+            localStorage.removeItem('khatabol_auth_user');
+            localStorage.removeItem('khatabol_jwt');
+          }
+          setUser(null);
         }
-        setUser(null);
       }
       setLoading(false);
     });
@@ -175,11 +181,19 @@ export function useAuth() {
     setUser(null);
   }, [user]);
 
+  const setPhoneUser = useCallback((phoneUser: AppUser) => {
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('khatabol_auth_user', JSON.stringify(phoneUser));
+    }
+    setUser(phoneUser);
+  }, []);
+
   return {
     user,
     loading,
     signOut,
     deleteAccount,
     signInWithGoogle,
+    setPhoneUser,
   };
 }
