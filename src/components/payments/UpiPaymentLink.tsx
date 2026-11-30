@@ -1,17 +1,16 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Entry, UpiLinkParams } from '@/lib/types';
+import { Entry } from '@/lib/types';
 import { formatINR } from '@/lib/utils/dates';
 import { SupportedLanguage } from '@/lib/utils/i18n';
-import { generateWhatsAppPaymentLink } from '@/lib/utils/whatsapp';
 import QrCode2RoundedIcon from '@mui/icons-material/QrCode2Rounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
-import LinkRoundedIcon from '@mui/icons-material/LinkRounded';
-import ShareRoundedIcon from '@mui/icons-material/ShareRounded';
-import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
 import WhatsAppIcon from '@mui/icons-material/WhatsApp';
 import ContactPhoneRoundedIcon from '@mui/icons-material/ContactPhoneRounded';
+import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
+import ErrorOutlineRoundedIcon from '@mui/icons-material/ErrorOutlineRounded';
+import SendRoundedIcon from '@mui/icons-material/SendRounded';
 
 interface UpiPaymentLinkProps {
   entry: Entry;
@@ -28,17 +27,16 @@ export default function UpiPaymentLink({
   language = 'te',
   onClose,
 }: UpiPaymentLinkProps) {
-  const [loading, setLoading] = useState(false);
-  const [upiLink, setUpiLink] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
   const [phone, setPhone] = useState<string>('');
   const [matchingContact, setMatchingContact] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const [sentSuccess, setSentSuccess] = useState(false);
+  const [error, setError] = useState<string>('');
 
   const remaining = entry.amount - entry.paidAmount;
 
   // Auto-resolve customer phone number from Google Contacts via access token
   useEffect(() => {
-    // 1. If entry already has a phone stored from voice entry or previous log
     if (entry.partyPhone) {
       setPhone(entry.partyPhone);
       setMatchingContact(`Saved Contact (${entry.partyPhone})`);
@@ -70,93 +68,93 @@ export default function UpiPaymentLink({
     lookupContact();
   }, [entry.partyName, entry.partyPhone]);
 
-  const generateLink = async () => {
-    setLoading(true);
+  // Directly send 1-on-1 automated WhatsApp payment message from Twilio without opening WhatsApp
+  const handleDirectTwilioWhatsAppSend = async () => {
+    if (!phone.trim()) {
+      setError('Please provide or verify the customer phone number');
+      return;
+    }
+
+    setSending(true);
+    setError('');
+    setSentSuccess(false);
+
     try {
-      const params: UpiLinkParams = {
-        vendorUpiId,
-        vendorName,
-        amount: remaining,
-        transactionNote: `Payment for ${entry.item || 'udhaar'} - ${entry.partyName || ''}`,
-        transactionRef: entry.id,
-      };
-      const res = await fetch('/api/upi/link', {
+      const res = await fetch('/api/whatsapp/send', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(params),
+        body: JSON.stringify({
+          phoneNumber: phone,
+          partyName: entry.partyName || 'Customer',
+          amount: remaining,
+          item: entry.item,
+          vendorName,
+          vendorUpiId,
+          language,
+        }),
       });
+
       const data = await res.json();
-      setUpiLink(data.upiLink);
+
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to dispatch WhatsApp message via Twilio');
+      }
+
+      setSentSuccess(true);
+      setTimeout(() => {
+        onClose();
+      }, 2500);
+    } catch (err: any) {
+      setError(err?.message || 'Failed to send WhatsApp message. Please check Twilio configuration.');
     } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleOpenWhatsApp = () => {
-    const { url } = generateWhatsAppPaymentLink({
-      phoneNumber: phone,
-      partyName: entry.partyName || 'Customer',
-      amount: remaining,
-      item: entry.item,
-      vendorName,
-      vendorUpiId,
-      language,
-    });
-
-    if (typeof window !== 'undefined') {
-      window.open(url, '_blank');
-    }
-  };
-
-  const handleShare = async () => {
-    if (!upiLink) return;
-    const text = `Namaste! ${vendorName} ka payment: ${formatINR(remaining)}.\nIs link par click karke GPay/PhonePe se pay karein:\n${upiLink}`;
-    if (navigator.share) {
-      await navigator.share({ title: 'Payment Link', text });
-    } else {
-      await navigator.clipboard.writeText(upiLink);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      setSending(false);
     }
   };
 
   return (
     <div className="space-y-4 text-white">
+      {/* Header */}
       <div className="flex items-center justify-between pb-2 border-b border-white/15">
         <div className="flex items-center gap-2">
           <div className="w-7 h-7 rounded-full glass-icon-fade flex items-center justify-center">
             <QrCode2RoundedIcon sx={{ fontSize: 18 }} className="text-white" />
           </div>
-          <h3 className="font-num font-extrabold text-sm text-white">UPI Payment Link</h3>
+          <h3 className="font-num font-extrabold text-sm text-white">Direct WhatsApp UPI Dispatch</h3>
         </div>
         <button
           onClick={onClose}
-          className="w-7 h-7 rounded-full glass-icon-fade text-white font-bold text-sm flex items-center justify-center transition hover:bg-white/20"
+          className="w-7 h-7 rounded-full glass-icon-fade text-white font-bold text-sm flex items-center justify-center transition hover:bg-white/20 cursor-pointer"
         >
           <CloseRoundedIcon sx={{ fontSize: 16 }} className="text-white" />
         </button>
       </div>
 
-      <div className="glass-surface border border-white/15 rounded-2xl p-4 text-center">
-        <p className="text-white text-xs font-bold">
-          {entry.partyName || 'Customer'} {language === 'te' ? 'నుండి రావలసిన బాకీ:' : language === 'hi' ? 'से लेना बाकी:' : 'receivable balance:'}
+      {/* Bill & Owner Business Summary */}
+      <div className="glass-surface border border-white/15 rounded-2xl p-4 text-center space-y-2">
+        <p className="text-white/80 text-xs font-bold uppercase tracking-wider">
+          {entry.partyName || 'Customer'} • {language === 'te' ? 'బాకీ మొత్తం' : language === 'hi' ? 'बकाया हिसाब' : 'Due Amount'}
         </p>
-        <p className="text-3xl font-num font-black text-white mt-1 tracking-tight drop-shadow-[0_2px_10px_rgba(255,255,255,0.3)]">
+        <p className="text-3xl font-num font-black text-white tracking-tight drop-shadow-[0_2px_10px_rgba(255,255,255,0.3)]">
           {formatINR(remaining)}
         </p>
         {entry.item && (
-          <p className="text-xs text-white/90 mt-1 font-semibold">
+          <p className="text-xs text-white/90 font-semibold">
             {language === 'te' ? 'వస్తువు:' : language === 'hi' ? 'सामान:' : 'Item:'} {entry.item}
           </p>
         )}
+
+        <div className="pt-2 border-t border-white/10 flex items-center justify-between text-[11px] font-mono text-white/70">
+          <span>Store: <strong className="text-white">{vendorName}</strong></span>
+          <span>UPI: <strong className="text-emerald-400">{vendorUpiId}</strong></span>
+        </div>
       </div>
 
-      {/* Customer Contact & WhatsApp Action */}
+      {/* Recipient Number & Contact Match */}
       <div className="p-3 rounded-2xl bg-white/5 border border-white/15 space-y-2">
         <div className="flex items-center justify-between">
           <label className="text-[11px] font-bold text-white/70 uppercase tracking-wider flex items-center gap-1.5">
             <ContactPhoneRoundedIcon sx={{ fontSize: 14 }} className="text-emerald-400" />
-            <span>{language === 'te' ? 'కస్టమర్ వాట్సాప్ నంబర్' : language === 'hi' ? 'व्हाट्सएप नंबर' : 'Customer WhatsApp'}</span>
+            <span>{language === 'te' ? 'కస్టమర్ వాట్సాప్ నంబర్' : language === 'hi' ? 'व्हाट्सएप नंबर' : 'Recipient WhatsApp'}</span>
           </label>
           {matchingContact && (
             <span className="text-[10px] font-mono text-emerald-300 bg-emerald-500/20 px-2 py-0.5 rounded-md border border-emerald-500/30">
@@ -169,57 +167,48 @@ export default function UpiPaymentLink({
           value={phone}
           onChange={(e) => setPhone(e.target.value)}
           placeholder="e.g. 9876543210"
-          className="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/20 text-white font-mono text-xs font-bold outline-none focus:border-white"
+          className="w-full px-3.5 py-2.5 rounded-xl bg-white/10 border border-white/20 text-white font-mono text-xs font-bold outline-none focus:border-white"
         />
-
-        {/* Instant WhatsApp Share Button */}
-        <button
-          type="button"
-          onClick={handleOpenWhatsApp}
-          className="w-full bg-[#25D366] hover:bg-[#20ba59] text-black font-black py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 shadow-lg transition active:scale-95 cursor-pointer mt-1"
-        >
-          <WhatsAppIcon sx={{ fontSize: 18 }} />
-          <span>
-            {language === 'te'
-              ? 'వాట్సాప్‌లో UPI బిల్ పంపండి'
-              : language === 'hi'
-              ? 'व्हाट्सएप पर UPI बिल भेजें'
-              : 'Send UPI Bill on WhatsApp'}
-          </span>
-        </button>
       </div>
 
-      {!upiLink ? (
-        <button
-          onClick={generateLink}
-          disabled={loading}
-          className="w-full bg-white hover:bg-white/90 text-black font-extrabold py-3 rounded-2xl text-xs active:scale-98 transition flex items-center justify-center gap-1.5 shadow-lg disabled:opacity-50"
-        >
-          <LinkRoundedIcon sx={{ fontSize: 16 }} />
-          <span>{loading ? 'Generating UPI Link...' : 'Create UPI Payment Link'}</span>
-        </button>
-      ) : (
-        <div className="space-y-2.5">
-          <div className="glass-surface border border-white/10 rounded-xl p-2.5 break-all">
-            <p className="text-[11px] font-mono text-white/80">{upiLink}</p>
-          </div>
-          <button
-            onClick={handleShare}
-            className="w-full bg-white hover:bg-white/90 text-black font-extrabold py-3 rounded-2xl text-xs active:scale-98 transition flex items-center justify-center gap-1.5 shadow-lg"
-          >
-            {copied ? (
-              <>
-                <CheckRoundedIcon sx={{ fontSize: 16 }} className="text-black" />
-                <span>Link Copied!</span>
-              </>
-            ) : (
-              <>
-                <ShareRoundedIcon sx={{ fontSize: 16 }} />
-                <span>Share via WhatsApp / UPI</span>
-              </>
-            )}
-          </button>
+      {error && (
+        <div className="p-3 rounded-xl bg-rose-950/60 border border-rose-500/40 text-rose-200 text-xs font-bold flex items-center gap-2">
+          <ErrorOutlineRoundedIcon sx={{ fontSize: 16 }} className="text-rose-400 shrink-0" />
+          <span>{error}</span>
         </div>
+      )}
+
+      {sentSuccess ? (
+        <div className="p-3.5 rounded-2xl bg-emerald-950/80 border border-emerald-500/50 text-emerald-200 text-xs font-bold flex items-center justify-center gap-2 animate-in zoom-in-95">
+          <CheckCircleRoundedIcon sx={{ fontSize: 20 }} className="text-emerald-400" />
+          <span>UPI WhatsApp bill sent directly to customer via Twilio!</span>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={handleDirectTwilioWhatsAppSend}
+          disabled={sending || !phone.trim()}
+          className="w-full bg-[#25D366] hover:bg-[#20ba59] text-black font-black py-3.5 rounded-2xl text-xs flex items-center justify-center gap-2 shadow-[0_0_25px_rgba(37,211,102,0.3)] transition active:scale-95 cursor-pointer disabled:opacity-40"
+        >
+          {sending ? (
+            <span className="flex items-center gap-2">
+              <span className="w-4 h-4 border-2 border-black border-t-transparent rounded-full animate-spin" />
+              <span>Sending WhatsApp Message via Twilio...</span>
+            </span>
+          ) : (
+            <>
+              <WhatsAppIcon sx={{ fontSize: 18 }} />
+              <SendRoundedIcon sx={{ fontSize: 16 }} />
+              <span>
+                {language === 'te'
+                  ? 'Twilio ద్వారా డైరెక్ట్‌గా వాట్సాప్ సందేశం పంపండి'
+                  : language === 'hi'
+                  ? 'Twilio से सीधे व्हाट्सएप संदेश भेजें'
+                  : 'Send WhatsApp Message via Twilio'}
+              </span>
+            </>
+          )}
+        </button>
       )}
     </div>
   );
