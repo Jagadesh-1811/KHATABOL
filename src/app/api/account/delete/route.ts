@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminAuth, getAdminDb } from '@/lib/firebase/admin';
+import type { QueryDocumentSnapshot } from 'firebase-admin/firestore';
 
 export async function POST(req: NextRequest) {
   try {
@@ -42,7 +43,7 @@ export async function POST(req: NextRequest) {
       const snapshot = await colRef.limit(500).get();
       if (!snapshot.empty) {
         const batch = adminDb.batch();
-        snapshot.docs.forEach((doc) => batch.delete(doc.ref));
+        snapshot.docs.forEach((doc: QueryDocumentSnapshot) => batch.delete(doc.ref));
         await batch.commit();
       }
     }

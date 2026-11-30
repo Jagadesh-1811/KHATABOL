@@ -1,7 +1,8 @@
 import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
-  // Enable server components and app router (default in Next.js 13+)
+  // Ensure Node.js-only backend packages like firebase-admin are treated as server externals
+  serverExternalPackages: ['firebase-admin', '@google-cloud/firestore', '@google-cloud/storage'],
   experimental: {
     optimizePackageImports: ['@mui/icons-material', '@mui/material'],
   },
