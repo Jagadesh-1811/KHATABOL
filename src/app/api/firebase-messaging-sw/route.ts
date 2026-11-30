@@ -79,12 +79,85 @@ self.addEventListener('message', (event) => {
   }
 });
 
-self.addEventListener('install', () => {
+const CACHE_NAME = 'khatabol-pwa-v1';
+const PRECACHE_ASSETS = [
+  '/',
+  '/manifest.json',
+  '/khatabol-icon-bw-dark.svg',
+  '/khatabol-icon-bw-light.svg',
+  '/icon-192.png',
+  '/icon-512.png',
+  '/favicon.ico',
+  '/carousel-voice-work.svg',
+  '/carousel-whatsapp-work.svg',
+  '/carousel-offline-work.svg',
+  '/carousel-categories-work.svg',
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => {
+      return cache.addAll(PRECACHE_ASSETS).catch((err) => {
+        console.warn('[PWA] Precache warning:', err);
+      });
+    })
+  );
   self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(
+        keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
+      )
+    )
+  );
   event.waitUntil(clients.claim());
+});
+
+self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') return;
+  const url = new URL(event.request.url);
+
+  if (
+    url.pathname.startsWith('/api/') ||
+    url.hostname.includes('identitytoolkit') ||
+    url.hostname.includes('securetoken') ||
+    url.hostname.includes('firestore') ||
+    url.hostname.includes('googleapis') ||
+    url.hostname.includes('sarvam') ||
+    url.hostname.includes('twilio')
+  ) {
+    return;
+  }
+
+  event.respondWith(
+    fetch(event.request)
+      .then((networkResponse) => {
+        if (networkResponse && networkResponse.status === 200) {
+          const responseClone = networkResponse.clone();
+          caches.open(CACHE_NAME).then((cache) => {
+            cache.put(event.request, responseClone);
+          });
+        }
+        return networkResponse;
+      })
+      .catch(async () => {
+        const cachedResponse = await caches.match(event.request);
+        if (cachedResponse) {
+          return cachedResponse;
+        }
+        if (event.request.mode === 'navigate') {
+          const rootCached = await caches.match('/');
+          if (rootCached) return rootCached;
+        }
+        return new Response('Offline - Khatabol is running offline', {
+          status: 200,
+          headers: { 'Content-Type': 'text/plain' },
+        });
+      })
+  );
 });
 
 self.addEventListener('notificationclick', (event) => {
