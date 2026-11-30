@@ -5,6 +5,42 @@ import { VoiceState, ParsedVoiceCommand } from '@/lib/types';
 import { SupportedLanguage, LANGUAGES } from '@/lib/utils/i18n';
 import { filterFillerWords } from '@/lib/utils/filterWords';
 
+interface SpeechRecognitionEvent {
+  results: {
+    length: number;
+    [index: number]: {
+      [index: number]: {
+        transcript: string;
+      };
+      isFinal?: boolean;
+    };
+  };
+}
+
+interface SpeechRecognitionErrorEvent {
+  error: string;
+  message?: string;
+}
+
+interface SpeechRecognitionInstance {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  start: () => void;
+  stop: () => void;
+  abort?: () => void;
+  onresult: ((event: SpeechRecognitionEvent) => void) | null;
+  onerror: ((event: SpeechRecognitionErrorEvent) => void) | null;
+  onend: (() => void) | null;
+}
+
+interface WindowWithAudioSpeech extends Window {
+  AudioContext?: typeof AudioContext;
+  SpeechRecognition?: new () => SpeechRecognitionInstance;
+  webkitSpeechRecognition?: new () => SpeechRecognitionInstance;
+  webkitAudioContext?: typeof AudioContext;
+}
+
 export function useVoice(
   language: SupportedLanguage = 'hi',
   options: { autoSpeak?: boolean } = {}
@@ -20,11 +56,30 @@ export function useVoice(
   const processorRef = useRef<ScriptProcessorNode | null>(null);
   const pcmChunksRef = useRef<Float32Array[]>([]);
   const recordStartTimeRef = useRef<number>(0);
-  const speechRecognitionRef = useRef<any>(null);
+  const speechRecognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const silenceTimerRef = useRef<NodeJS.Timeout | null>(null);
   const stopRecordingRef = useRef<(() => Promise<void>) | null>(null);
   const hasSpokenRef = useRef<boolean>(false);
   const isRecordingActiveRef = useRef<boolean>(false);
+
+  const cleanupAudio = useCallback(() => {
+    if (processorRef.current) {
+      try {
+        processorRef.current.disconnect();
+      } catch {}
+      processorRef.current = null;
+    }
+    if (audioCtxRef.current) {
+      try {
+        audioCtxRef.current.close();
+      } catch {}
+      audioCtxRef.current = null;
+    }
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+  }, []);
 
   const startRecording = useCallback(async () => {
     isRecordingActiveRef.current = true;
@@ -42,10 +97,64 @@ export function useVoice(
 
     const langConfig = LANGUAGES[language] || LANGUAGES.hi;
 
-    // 1. Start browser Web Speech API for real-time live transcript visualization
+    // 1. Capture clean audio stream with autoGainControl for mobile mics
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          channelCount: 1,
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+      streamRef.current = stream;
+
+      const winWithSpeech = window as unknown as WindowWithAudioSpeech;
+      const AudioCtx = winWithSpeech.AudioContext || winWithSpeech.webkitAudioContext;
+      if (!AudioCtx) {
+        throw new Error('AudioContext not supported');
+      }
+      const audioCtx = new AudioCtx();
+      audioCtxRef.current = audioCtx;
+
+      // Crucial for mobile browsers (Android Chrome / iOS Safari):
+      // AudioContext starts suspended until resumed on user interaction
+      if (audioCtx.state === 'suspended') {
+        try {
+          await audioCtx.resume();
+        } catch (e) {
+          console.warn('AudioContext resume error:', e);
+        }
+      }
+
+      const source = audioCtx.createMediaStreamSource(stream);
+      // Buffer size 4096 (responsive audio processing on mobile)
+      const processor = audioCtx.createScriptProcessor(4096, 1, 1);
+      processorRef.current = processor;
+
+      processor.onaudioprocess = (e: AudioProcessingEvent) => {
+        const inputData = e.inputBuffer.getChannelData(0);
+        pcmChunksRef.current.push(new Float32Array(inputData));
+      };
+
+      // Connect to destination via a muted gain node (gain = 0) so the AudioNode graph
+      // continues processing without feeding mic audio back into the mobile device speaker!
+      const silentGain = audioCtx.createGain();
+      silentGain.gain.value = 0;
+      source.connect(processor);
+      processor.connect(silentGain);
+      silentGain.connect(audioCtx.destination);
+    } catch (err) {
+      console.error('Mic access denied or unavailable:', err);
+      setVoiceState({ status: 'error', error: 'Mic access allow karein.' });
+      return;
+    }
+
+    // 2. Start browser Web Speech API for real-time live transcript visualization
     if (typeof window !== 'undefined') {
+      const winWithSpeech = window as unknown as WindowWithAudioSpeech;
       const SpeechRecognition =
-        (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+        winWithSpeech.SpeechRecognition || winWithSpeech.webkitSpeechRecognition;
 
       if (SpeechRecognition) {
         try {
@@ -54,7 +163,7 @@ export function useVoice(
           sr.interimResults = true;
           sr.lang = langConfig.sarvamCode;
 
-          sr.onresult = (event: any) => {
+          sr.onresult = (event: SpeechRecognitionEvent) => {
             // Build cumulative transcript for current recognition session
             let sessionText = '';
             for (let i = 0; i < event.results.length; i++) {
@@ -71,7 +180,7 @@ export function useVoice(
                 setLiveTranscript(combined);
               }
 
-              // Reset silence timer on every new speech input (1.2 seconds for snappy response)
+              // Reset silence timer on every new speech input (1.8s pause tolerance for mobile)
               if (silenceTimerRef.current) {
                 clearTimeout(silenceTimerRef.current);
               }
@@ -79,7 +188,7 @@ export function useVoice(
                 if (hasSpokenRef.current && isRecordingActiveRef.current && liveTranscriptRef.current.trim().length > 0) {
                   stopRecordingRef.current?.();
                 }
-              }, 1200);
+              }, 1800);
             }
           };
 
@@ -96,7 +205,13 @@ export function useVoice(
             }
           };
 
-          sr.onerror = () => {};
+          sr.onerror = (e: SpeechRecognitionErrorEvent) => {
+            if (e.error === 'no-speech' || e.error === 'network') {
+              return;
+            }
+            console.warn('Live SpeechRecognition error:', e?.error || e);
+          };
+
           sr.start();
           speechRecognitionRef.current = sr;
         } catch (e) {
@@ -104,39 +219,7 @@ export function useVoice(
         }
       }
     }
-
-    // 2. Capture clean 16kHz audio stream for 100% compliant WAV generation
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          channelCount: 1,
-          echoCancellation: true,
-          noiseSuppression: true,
-        },
-      });
-      streamRef.current = stream;
-
-      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-      const audioCtx = new AudioCtx();
-      audioCtxRef.current = audioCtx;
-
-      const source = audioCtx.createMediaStreamSource(stream);
-      // Buffer size 8192, 1 input channel, 1 output channel (halves CPU load on mobile)
-      const processor = audioCtx.createScriptProcessor(8192, 1, 1);
-      processorRef.current = processor;
-
-      processor.onaudioprocess = (e) => {
-        const inputData = e.inputBuffer.getChannelData(0);
-        pcmChunksRef.current.push(new Float32Array(inputData));
-      };
-
-      source.connect(processor);
-      processor.connect(audioCtx.destination);
-    } catch (err) {
-      console.error('Mic access denied:', err);
-      setVoiceState({ status: 'error', error: 'Mic access allow karein.' });
-    }
-  }, [language, autoSpeak]);
+  }, [language]);
 
   const stopRecording = useCallback(async () => {
     isRecordingActiveRef.current = false;
@@ -154,7 +237,9 @@ export function useVoice(
     }
 
     const duration = Date.now() - recordStartTimeRef.current;
-    if (duration < 600) {
+    const hasLiveTranscript = !!liveTranscriptRef.current && liveTranscriptRef.current.trim().length > 1;
+
+    if (duration < 500 && !hasLiveTranscript) {
       cleanupAudio();
       setVoiceState({ status: 'error', error: 'Thoda lamba bolein (mic dabakar rakhein).' });
       return;
@@ -163,49 +248,55 @@ export function useVoice(
     setVoiceState({ status: 'processing' });
 
     const sampleRate = audioCtxRef.current?.sampleRate || 44100;
-    const pcmChunks = pcmChunksRef.current;
+    const pcmChunks = [...pcmChunksRef.current];
 
     cleanupAudio();
 
-    if (pcmChunks.length === 0) {
+    if (pcmChunks.length === 0 && !hasLiveTranscript) {
       setVoiceState({
         status: 'error',
-        error: 'Awaaz sunayi nahi di, dobara bolein.',
+        error:
+          language === 'te'
+            ? 'ఏమీ వినపడలేదు, దయచేసి మళ్ళీ చెప్పండి.'
+            : language === 'en'
+            ? 'Could not hear anything, please speak again.'
+            : 'Awaaz sunayi nahi di, dobara bolein.',
       });
       return;
     }
 
     try {
-      // 1. Flatten PCM buffers and encode to standard 16-bit WAV (guaranteed format for Sarvam STT)
-      const totalLength = pcmChunks.reduce((acc, chunk) => acc + chunk.length, 0);
-      const mergedSamples = new Float32Array(totalLength);
-      let offset = 0;
-      for (const chunk of pcmChunks) {
-        mergedSamples.set(chunk, offset);
-        offset += chunk.length;
-      }
-
       let transcript = liveTranscriptRef.current?.trim() || '';
 
-      // 2. Call Sarvam STT endpoint ONLY IF live browser SpeechRecognition didn't produce a transcript
-      // This eliminates 2-3 seconds of network and audio upload latency when speech is already recognized!
-      if (!transcript || transcript.length < 3) {
+      // 1. Call Sarvam STT endpoint ONLY IF live browser SpeechRecognition didn't produce a transcript
+      // AND we have recorded PCM chunks available
+      if ((!transcript || transcript.length < 3) && pcmChunks.length > 0) {
         try {
-          const wavBlob = encodeWAV(mergedSamples, sampleRate);
-          const langConfig = LANGUAGES[language] || LANGUAGES.hi;
-          const sttForm = new FormData();
-          sttForm.append('audio', wavBlob, 'audio.wav');
-          sttForm.append('language', langConfig.sarvamCode);
+          const totalLength = pcmChunks.reduce((acc, chunk) => acc + chunk.length, 0);
+          if (totalLength > 0) {
+            const mergedSamples = new Float32Array(totalLength);
+            let offset = 0;
+            for (const chunk of pcmChunks) {
+              mergedSamples.set(chunk, offset);
+              offset += chunk.length;
+            }
 
-          const sttRes = await fetch('/api/voice/stt', {
-            method: 'POST',
-            body: sttForm,
-          });
+            const wavBlob = encodeWAV(mergedSamples, sampleRate);
+            const langConfig = LANGUAGES[language] || LANGUAGES.hi;
+            const sttForm = new FormData();
+            sttForm.append('audio', wavBlob, 'audio.wav');
+            sttForm.append('language', langConfig.sarvamCode);
 
-          if (sttRes.ok) {
-            const sttData = await sttRes.json();
-            if (sttData.transcript && sttData.transcript.trim()) {
-              transcript = sttData.transcript.trim();
+            const sttRes = await fetch('/api/voice/stt', {
+              method: 'POST',
+              body: sttForm,
+            });
+
+            if (sttRes.ok) {
+              const sttData = await sttRes.json();
+              if (sttData.transcript && sttData.transcript.trim()) {
+                transcript = sttData.transcript.trim();
+              }
             }
           }
         } catch (sttErr) {
@@ -265,30 +356,11 @@ export function useVoice(
         error: failMsg,
       });
     }
-  }, [language, autoSpeak]);
+  }, [language, autoSpeak, cleanupAudio]);
 
   useEffect(() => {
     stopRecordingRef.current = stopRecording;
   }, [stopRecording]);
-
-  const cleanupAudio = () => {
-    if (processorRef.current) {
-      try {
-        processorRef.current.disconnect();
-      } catch {}
-      processorRef.current = null;
-    }
-    if (audioCtxRef.current) {
-      try {
-        audioCtxRef.current.close();
-      } catch {}
-      audioCtxRef.current = null;
-    }
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((t) => t.stop());
-      streamRef.current = null;
-    }
-  };
 
   const reset = useCallback(() => {
     if (silenceTimerRef.current) {
@@ -489,8 +561,9 @@ export function speakText(text: string, language: SupportedLanguage = 'hi'): Pro
       };
 
       await audio.play();
-    } catch (err: any) {
-      if (err?.name !== 'AbortError') {
+    } catch (err: unknown) {
+      const isAbort = err instanceof Error && err.name === 'AbortError';
+      if (!isAbort) {
         console.warn('TTS playback error, trying local speech synthesis:', err);
         if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
           fallbackSpeechSynthesis(text, language, resolve);
