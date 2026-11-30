@@ -17,9 +17,14 @@ const nextConfig: NextConfig = {
       },
     ];
   },
-  // PWA-related: allow service worker
+  // PWA-related: rewrite /firebase-messaging-sw.js to dynamic API route
   async rewrites() {
-    return [];
+    return [
+      {
+        source: '/firebase-messaging-sw.js',
+        destination: '/api/firebase-messaging-sw',
+      },
+    ];
   },
 };
 
