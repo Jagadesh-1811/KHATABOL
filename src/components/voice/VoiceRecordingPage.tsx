@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useCallback, useEffect, useRef } from 'react';
+import Image from 'next/image';
 import { useVoice, speakText, stopSpeaking } from '@/hooks/useVoice';
 import { ParsedVoiceCommand, Entry } from '@/lib/types';
 import { addEntry, subscribeEntries, markSettled, schedulePromiseReminder, deleteEntry } from '@/lib/firestore/entries';
@@ -8,7 +9,6 @@ import { addParty, getPartyByName } from '@/lib/firestore/parties';
 import { useAuth } from '@/hooks/useAuth';
 import { formatINR, formatDate, resolveDueDate } from '@/lib/utils/dates';
 import { SupportedLanguage, LANGUAGES } from '@/lib/utils/i18n';
-import MenuBookRoundedIcon from '@mui/icons-material/MenuBookRounded';
 import TranslateRoundedIcon from '@mui/icons-material/TranslateRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import MicRoundedIcon from '@mui/icons-material/MicRounded';
@@ -25,9 +25,45 @@ import VolumeUpRoundedIcon from '@mui/icons-material/VolumeUpRounded';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import ReplayRoundedIcon from '@mui/icons-material/ReplayRounded';
 import EditNoteRoundedIcon from '@mui/icons-material/EditNoteRounded';
-import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import Orb from '@/components/ui/Orb';
-import { filterFillerWords } from '@/lib/utils/filterWords';
+
+interface SpeechRecognitionEvent {
+  results: {
+    length: number;
+    [index: number]: {
+      [index: number]: {
+        transcript: string;
+      };
+      isFinal?: boolean;
+    };
+  };
+}
+
+interface SpeechRecognitionErrorEvent {
+  error: string;
+  message?: string;
+}
+
+interface SpeechRecognitionInstance {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  start: () => void;
+  stop: () => void;
+  abort?: () => void;
+  onresult: ((event: SpeechRecognitionEvent) => void) | null;
+  onerror: ((event: SpeechRecognitionErrorEvent) => void) | null;
+  onend: (() => void) | null;
+}
+
+interface IWindow extends Window {
+  SpeechRecognition?: {
+    new (): SpeechRecognitionInstance;
+  };
+  webkitSpeechRecognition?: {
+    new (): SpeechRecognitionInstance;
+  };
+}
 
 interface VoiceRecordingPageProps {
   language?: SupportedLanguage;
@@ -55,11 +91,9 @@ export default function VoiceRecordingPage({
     (typeof window !== 'undefined'
       ? JSON.parse(localStorage.getItem('chai_tapri_dev_user') || '{}')?.uid || 'demo_user'
       : 'demo_user');
-  const [executing, setExecuting] = useState(false);
   const [stage, setStage] = useState<
     'recording' | 'processing' | 'asking_confirmation' | 'settling_inquiry' | 'settling_date_inquiry' | 'saved' | 'cancelled'
   >(initialPartyToClear ? 'settling_inquiry' : 'recording');
-
   const [confirmStatusText, setConfirmStatusText] = useState<string>('');
   const [settlingParty, setSettlingParty] = useState(initialPartyToClear?.partyName || '');
   const [settlingAmount, setSettlingAmount] = useState(initialPartyToClear?.amount || 0);
@@ -67,17 +101,17 @@ export default function VoiceRecordingPage({
   const [inquiryAttempt, setInquiryAttempt] = useState(1);
   const [settlingStatusText, setSettlingStatusText] = useState('');
   const [promisedDateText, setPromisedDateText] = useState('');
-  const [entries, setEntries] = useState<Entry[]>([]);
   const [isEditingParsed, setIsEditingParsed] = useState(false);
   const [editParty, setEditParty] = useState('');
   const [editAmount, setEditAmount] = useState<number>(0);
   const [editItem, setEditItem] = useState('');
+  const [parsedCommand, setParsedCommand] = useState<ParsedVoiceCommand | null>(null);
 
   // Pass autoSpeak: false so readback does not clash with the unified confirmation question
   const { voiceState, liveTranscript, startRecording, stopRecording, reset } = useVoice(language, { autoSpeak: false });
   const langConfig = LANGUAGES[language] || LANGUAGES.hi;
 
-  const confirmRecognitionRef = useRef<any>(null);
+  const confirmRecognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const parsedRef = useRef<ParsedVoiceCommand | null>(null);
   const isPromptingRef = useRef<boolean>(false);
   const hasStartedRef = useRef<boolean>(false);
@@ -95,7 +129,6 @@ export default function VoiceRecordingPage({
   useEffect(() => {
     if (!effectiveUid) return;
     const unsub = subscribeEntries(effectiveUid, (data) => {
-      setEntries(data);
       entriesRef.current = data;
     });
     return () => unsub();
@@ -114,59 +147,13 @@ export default function VoiceRecordingPage({
     }
   }, []);
 
-  // ─── SETTLEMENT / CLEARING INTERACTIVE WORKFLOW ───
-  const startVoiceSettlementFlow = useCallback(
-    async (partyName: string, spokenAmount?: number, explicitEntryId?: string) => {
-      let currentEntries = entriesRef.current;
-      if (currentEntries.length === 0 && user) {
-        try {
-          currentEntries = JSON.parse(localStorage.getItem('chai_tapri_entries_' + user.uid) || '[]');
-        } catch {}
-      }
-
-      const matching = currentEntries.filter(
-        (e) =>
-          e.status !== 'settled' &&
-          (e.partyName?.toLowerCase() === partyName.toLowerCase() ||
-            e.partyName?.toLowerCase().includes(partyName.toLowerCase()))
-      );
-
-      const calculatedBalance = matching.reduce((sum, e) => sum + (e.amount - e.paidAmount), 0);
-      const balanceToUse = calculatedBalance > 0 ? calculatedBalance : spokenAmount && spokenAmount > 0 ? spokenAmount : 0;
-      const targetEntryId = explicitEntryId || matching[0]?.id || '';
-
-      setSettlingParty(partyName);
-      setSettlingAmount(balanceToUse);
-      setSettlingEntryId(targetEntryId);
-
-      if (balanceToUse <= 0 && matching.length === 0) {
-        setStage('cancelled');
-        const noBalanceMsg =
-          language === 'te'
-            ? `${partyName} గారికి ఎలాంటి పెండింగ్ బాకీ లేదు.`
-            : language === 'en'
-            ? `${partyName} has no pending ledger balance.`
-            : `${partyName} ka koi baaki hisaab nahi hai.`;
-        await speakText(noBalanceMsg, language);
-        setTimeout(() => onClose(), 1800);
-        return;
-      }
-
-      inquiryAttemptRef.current = 1;
-      setInquiryAttempt(1);
-      hasActionTakenRef.current = false;
-      await askSettlementInquiry(1, partyName, balanceToUse, targetEntryId, matching);
-    },
-    [language, onClose, user]
-  );
-
-  const askSettlementInquiry = async (
+  async function askSettlementInquiry(
     attempt: number,
     party: string,
     amount: number,
     entryId: string,
     matchedEntries: Entry[]
-  ) => {
+  ) {
     if (hasActionTakenRef.current) return;
     setStage('settling_inquiry');
     setInquiryAttempt(attempt);
@@ -204,12 +191,12 @@ export default function VoiceRecordingPage({
     listenForSettlementInquiryAnswer(attempt, party, amount, entryId, matchedEntries);
   };
 
-  const handlePaidConfirmed = async (
+  async function handlePaidConfirmed(
     party: string,
     amount: number,
     entryId: string,
     matchedEntries: Entry[]
-  ) => {
+  ) {
     if (!user) return;
     setStage('saved');
 
@@ -233,11 +220,11 @@ export default function VoiceRecordingPage({
     setTimeout(() => onClose(), 1800);
   };
 
-  const handleNotPaidReminderFlow = async (
+  async function handleNotPaidReminderFlow(
     party: string,
     amount: number,
     entryId: string
-  ) => {
+  ) {
     hasActionTakenRef.current = false;
     setStage('settling_date_inquiry');
 
@@ -256,10 +243,10 @@ export default function VoiceRecordingPage({
     listenForPromiseDate(party, amount, entryId);
   };
 
-  const listenForPromiseDate = (party: string, amount: number, entryId: string) => {
+  function listenForPromiseDate(party: string, amount: number, entryId: string) {
     if (typeof window === 'undefined') return;
     const SpeechRecognition =
-      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+      (window as unknown as IWindow).SpeechRecognition || (window as unknown as IWindow).webkitSpeechRecognition;
     if (!SpeechRecognition) return;
 
     cleanupConfirmationRecognizer();
@@ -270,7 +257,7 @@ export default function VoiceRecordingPage({
       recognizer.interimResults = false;
       recognizer.lang = langConfig.sarvamCode;
 
-      recognizer.onresult = async (event: any) => {
+      recognizer.onresult = async (event: SpeechRecognitionEvent) => {
         let dateTranscript = '';
         for (let i = 0; i < event.results.length; i++) {
           dateTranscript += event.results[i][0].transcript;
@@ -308,13 +295,13 @@ export default function VoiceRecordingPage({
     } catch {}
   };
 
-  const handleUnclearInquiry = (
+  function handleUnclearInquiry(
     currentAttempt: number,
     party: string,
     amount: number,
     entryId: string,
     matchedEntries: Entry[]
-  ) => {
+  ) {
     if (currentAttempt < 3) {
       setTimeout(() => {
         askSettlementInquiry(currentAttempt + 1, party, amount, entryId, matchedEntries);
@@ -333,16 +320,16 @@ export default function VoiceRecordingPage({
     }
   };
 
-  const listenForSettlementInquiryAnswer = (
+  function listenForSettlementInquiryAnswer(
     attempt: number,
     party: string,
     amount: number,
     entryId: string,
     matchedEntries: Entry[]
-  ) => {
+  ) {
     if (typeof window === 'undefined') return;
     const SpeechRecognition =
-      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+      (window as unknown as IWindow).SpeechRecognition || (window as unknown as IWindow).webkitSpeechRecognition;
     if (!SpeechRecognition) return;
 
     cleanupConfirmationRecognizer();
@@ -355,7 +342,7 @@ export default function VoiceRecordingPage({
 
       let hasRecognized = false;
 
-      recognizer.onresult = async (event: any) => {
+      recognizer.onresult = async (event: SpeechRecognitionEvent) => {
         if (hasActionTakenRef.current) return;
         hasRecognized = true;
 
@@ -399,50 +386,53 @@ export default function VoiceRecordingPage({
       recognizer.start();
       confirmRecognitionRef.current = recognizer;
     } catch {}
-  };
+  }
 
-  // ─── INITIAL RECORDING / CONFIRMATION SETUP ───
-  useEffect(() => {
-    if (!hasStartedRef.current) {
-      hasStartedRef.current = true;
-      if (initialPartyToClear) {
-        setTimeout(() => {
-          startVoiceSettlementFlow(
-            initialPartyToClear.partyName,
-            initialPartyToClear.amount,
-            initialPartyToClear.entryId
-          );
-        }, 400);
-      } else {
-        setStage('recording');
-        startRecording();
-      }
+  // ─── SETTLEMENT / CLEARING INTERACTIVE WORKFLOW ───
+  async function startVoiceSettlementFlow(partyName: string, spokenAmount?: number, explicitEntryId?: string) {
+    let currentEntries = entriesRef.current;
+    if (currentEntries.length === 0 && user) {
+      try {
+        currentEntries = JSON.parse(localStorage.getItem('chai_tapri_entries_' + user.uid) || '[]');
+      } catch {}
     }
-    return () => {
-      stopSpeaking();
-      cleanupConfirmationRecognizer();
-      reset();
-    };
-  }, [initialPartyToClear, startRecording, reset, startVoiceSettlementFlow, cleanupConfirmationRecognizer]);
 
-  // Track parsed result when voice processing completes
-  useEffect(() => {
-    if (voiceState.status === 'processing') {
-      setStage('processing');
-    } else if (voiceState.status === 'confirming' && voiceState.parsed && !isPromptingRef.current) {
-      isPromptingRef.current = true;
-      parsedRef.current = voiceState.parsed;
+    const matching = currentEntries.filter(
+      (e) =>
+        e.status !== 'settled' &&
+        (e.partyName?.toLowerCase() === partyName.toLowerCase() ||
+          e.partyName?.toLowerCase().includes(partyName.toLowerCase()))
+    );
 
-      if (voiceState.parsed.intent === 'mark_settled') {
-        startVoiceSettlementFlow(voiceState.parsed.party || 'Customer', voiceState.parsed.amount || 0);
-      } else {
-        triggerVoiceConfirmationFlow(voiceState.parsed, voiceState.readbackText || '');
-      }
+    const calculatedBalance = matching.reduce((sum, e) => sum + (e.amount - e.paidAmount), 0);
+    const balanceToUse = calculatedBalance > 0 ? calculatedBalance : spokenAmount && spokenAmount > 0 ? spokenAmount : 0;
+    const targetEntryId = explicitEntryId || matching[0]?.id || '';
+
+    setSettlingParty(partyName);
+    setSettlingAmount(balanceToUse);
+    setSettlingEntryId(targetEntryId);
+
+    if (balanceToUse <= 0 && matching.length === 0) {
+      setStage('cancelled');
+      const noBalanceMsg =
+        language === 'te'
+          ? `${partyName} గారికి ఎలాంటి పెండింగ్ బాకీ లేదు.`
+          : language === 'en'
+          ? `${partyName} has no pending ledger balance.`
+          : `${partyName} ka koi baaki hisaab nahi hai.`;
+      await speakText(noBalanceMsg, language);
+      setTimeout(() => onClose(), 1800);
+      return;
     }
-  }, [voiceState.status, voiceState.parsed, voiceState.readbackText, startVoiceSettlementFlow]);
+
+    inquiryAttemptRef.current = 1;
+    setInquiryAttempt(1);
+    hasActionTakenRef.current = false;
+    await askSettlementInquiry(1, partyName, balanceToUse, targetEntryId, matching);
+  }
 
   // Standard Voice Confirmation Flow (for adding credits, expenses, etc.)
-  const triggerVoiceConfirmationFlow = async (parsed: ParsedVoiceCommand, readback: string) => {
+  async function triggerVoiceConfirmationFlow(parsed: ParsedVoiceCommand, readback: string) {
     setStage('asking_confirmation');
     stageRef.current = 'asking_confirmation';
     hasActionTakenRef.current = false;
@@ -491,6 +481,7 @@ export default function VoiceRecordingPage({
     isPromptingRef.current = false;
     hasActionTakenRef.current = false;
     parsedRef.current = null;
+    setParsedCommand(null);
     setIsEditingParsed(false);
     reset();
     setStage('recording');
@@ -501,12 +492,14 @@ export default function VoiceRecordingPage({
 
   const handleSaveEditedValues = async () => {
     if (!parsedRef.current) return;
-    parsedRef.current = {
+    const updated = {
       ...parsedRef.current,
       party: editParty.trim() || parsedRef.current.party,
       amount: Number(editAmount) || parsedRef.current.amount,
       item: editItem.trim() ? editItem.trim() : undefined,
     };
+    parsedRef.current = updated;
+    setParsedCommand(updated);
     setIsEditingParsed(false);
     await handleSaveByVoice();
   };
@@ -559,6 +552,7 @@ export default function VoiceRecordingPage({
     isPromptingRef.current = false;
     hasActionTakenRef.current = false;
     parsedRef.current = null;
+    setParsedCommand(null);
     reset();
     setStage('recording');
     setTimeout(() => {
@@ -566,10 +560,10 @@ export default function VoiceRecordingPage({
     }, 400);
   };
 
-  const listenForVoiceAnswer = () => {
+  function listenForVoiceAnswer() {
     if (typeof window === 'undefined') return;
     const SpeechRecognition =
-      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+      (window as unknown as IWindow).SpeechRecognition || (window as unknown as IWindow).webkitSpeechRecognition;
 
     if (!SpeechRecognition) return;
 
@@ -581,7 +575,7 @@ export default function VoiceRecordingPage({
       recognizer.interimResults = true;
       recognizer.lang = langConfig.sarvamCode;
 
-      recognizer.onresult = async (event: any) => {
+      recognizer.onresult = async (event: SpeechRecognitionEvent) => {
         if (hasActionTakenRef.current) return;
 
         let answerText = '';
@@ -634,7 +628,7 @@ export default function VoiceRecordingPage({
         }
       };
 
-      recognizer.onerror = (e: any) => {
+      recognizer.onerror = (e: SpeechRecognitionErrorEvent) => {
         console.warn('Voice confirmation speech recognition error:', e);
       };
 
@@ -663,7 +657,6 @@ export default function VoiceRecordingPage({
     hasActionTakenRef.current = true;
     cleanupConfirmationRecognizer();
     stopSpeaking();
-    setExecuting(true);
     setStage('saved');
 
     try {
@@ -706,6 +699,52 @@ export default function VoiceRecordingPage({
     await stopRecording();
   }, [stopRecording]);
 
+  // ─── INITIAL RECORDING / CONFIRMATION SETUP ───
+  useEffect(() => {
+    if (!hasStartedRef.current) {
+      hasStartedRef.current = true;
+      if (initialPartyToClear) {
+        setTimeout(() => {
+          startVoiceSettlementFlow(
+            initialPartyToClear.partyName,
+            initialPartyToClear.amount,
+            initialPartyToClear.entryId
+          );
+        }, 400);
+      } else {
+        startRecording();
+      }
+    }
+    return () => {
+      stopSpeaking();
+      cleanupConfirmationRecognizer();
+      reset();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialPartyToClear, startRecording, reset, cleanupConfirmationRecognizer]);
+
+  // Track parsed result when voice processing completes
+  useEffect(() => {
+    if (voiceState.status === 'processing') {
+      setTimeout(() => setStage((prev) => (prev !== 'processing' ? 'processing' : prev)), 0);
+    } else if (voiceState.status === 'confirming' && voiceState.parsed && !isPromptingRef.current) {
+      isPromptingRef.current = true;
+      const parsedCmd = voiceState.parsed;
+      const readback = voiceState.readbackText || '';
+      parsedRef.current = parsedCmd;
+      setParsedCommand(parsedCmd);
+
+      setTimeout(() => {
+        if (parsedCmd.intent === 'mark_settled') {
+          startVoiceSettlementFlow(parsedCmd.party || 'Customer', parsedCmd.amount || 0);
+        } else {
+          triggerVoiceConfirmationFlow(parsedCmd, readback);
+        }
+      }, 0);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [voiceState.status, voiceState.parsed, voiceState.readbackText]);
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === ' ' || e.key === 'Spacebar') {
@@ -722,7 +761,7 @@ export default function VoiceRecordingPage({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [stage, handleDoneSpeaking, onClose]);
 
-  const parsed = parsedRef.current || voiceState.parsed;
+  const parsed = parsedCommand || voiceState.parsed;
 
   return (
     <div className="fixed inset-0 z-50 bg-[#07080a] text-white flex flex-col justify-between p-4 md:p-8 select-none overflow-hidden animate-in fade-in duration-200">
@@ -730,9 +769,11 @@ export default function VoiceRecordingPage({
       <div className="w-full max-w-7xl mx-auto flex items-center justify-between z-20">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-2xl flex items-center justify-center overflow-hidden shrink-0 shadow-sm">
-            <img
+            <Image
               src="/khatabol-icon-bw-dark.svg"
               alt="Khatabol Logo"
+              width={40}
+              height={40}
               className="w-full h-full object-cover"
             />
           </div>
