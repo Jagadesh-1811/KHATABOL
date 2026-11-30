@@ -43,7 +43,6 @@ import ReceiptLongRoundedIcon from '@mui/icons-material/ReceiptLongRounded';
 import PeopleAltRoundedIcon from '@mui/icons-material/PeopleAltRounded';
 import WhatsAppIcon from '@mui/icons-material/WhatsApp';
 import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
-import DownloadForOfflineRoundedIcon from '@mui/icons-material/DownloadForOfflineRounded';
 
 export default function Dashboard() {
   const { user, signOut, deleteAccount } = useAuth();
@@ -2544,7 +2543,9 @@ export default function Dashboard() {
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <div className="w-12 h-12 rounded-2xl bg-white text-blue-600 flex items-center justify-center shrink-0 shadow-lg shadow-blue-950/40">
-                    <DownloadForOfflineRoundedIcon sx={{ fontSize: 28 }} />
+                    <svg className="w-7 h-7 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                    </svg>
                   </div>
                   <div>
                     <h3 className="font-extrabold text-base text-white flex items-center gap-2">
@@ -2573,7 +2574,9 @@ export default function Dashboard() {
                   }}
                   className="px-5 py-3 rounded-2xl bg-white hover:bg-blue-50 text-blue-900 font-extrabold text-xs transition active:scale-98 flex items-center justify-center gap-2 shadow-lg shadow-blue-950/30 cursor-pointer"
                 >
-                  <DownloadForOfflineRoundedIcon sx={{ fontSize: 18 }} />
+                  <svg className="w-4 h-4 text-blue-900" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                  </svg>
                   <span>{language === 'te' ? 'యాప్‌ను ఇన్‌స్టాల్ చేయండి' : language === 'hi' ? 'ऐप इंस्टॉल करें' : 'Install Khatabol App'}</span>
                 </button>
               </div>

@@ -1,8 +1,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import DownloadForOfflineRoundedIcon from '@mui/icons-material/DownloadForOfflineRounded';
-import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -80,7 +78,9 @@ export default function PwaRegister() {
       <div className="rounded-2xl p-3.5 shadow-[0_12px_40px_rgba(29,78,216,0.45)] backdrop-blur-2xl flex items-center justify-between gap-3 bg-gradient-to-r from-blue-600 via-blue-700 to-indigo-700 border border-blue-400/50 text-white">
         <div className="flex items-center gap-2.5">
           <div className="w-9 h-9 rounded-xl bg-white text-blue-600 flex items-center justify-center shrink-0 shadow-[0_0_15px_rgba(255,255,255,0.4)]">
-            <DownloadForOfflineRoundedIcon sx={{ fontSize: 22 }} />
+            <svg className="w-5 h-5 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
           </div>
           <div>
             <p className="text-xs font-black text-white leading-none drop-shadow-sm">Install Khatabol App</p>
@@ -101,7 +101,9 @@ export default function PwaRegister() {
             className="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 flex items-center justify-center text-white/80 hover:text-white transition cursor-pointer"
             title="Dismiss"
           >
-            <CloseRoundedIcon sx={{ fontSize: 16 }} />
+            <svg className="w-4 h-4 text-white/80" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
           </button>
         </div>
       </div>
