@@ -96,14 +96,8 @@ export function useAuth() {
 
   const signInWithGoogle = useCallback(async () => {
     const provider = new GoogleAuthProvider();
-    provider.addScope('https://www.googleapis.com/auth/contacts.readonly');
     provider.setCustomParameters({ prompt: 'select_account' });
     const result = await signInWithPopup(auth, provider);
-    const credential = GoogleAuthProvider.credentialFromResult(result);
-    const token = credential?.accessToken || null;
-    if (token && typeof window !== 'undefined') {
-      localStorage.setItem('google_access_token', token);
-    }
     const u = result.user;
     let jwtToken: string | null = null;
     try {
@@ -119,7 +113,6 @@ export function useAuth() {
       displayName: u.displayName || u.email?.split('@')[0],
       email: u.email,
       photoURL: u.photoURL,
-      accessToken: token,
       idToken: jwtToken,
     };
     if (typeof window !== 'undefined') {

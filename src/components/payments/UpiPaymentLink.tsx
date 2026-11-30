@@ -35,38 +35,13 @@ export default function UpiPaymentLink({
 
   const remaining = entry.amount - entry.paidAmount;
 
-  // Auto-resolve customer phone number from Google Contacts via access token
+  // Pre-fill customer phone number if saved on entry
   useEffect(() => {
     if (entry.partyPhone) {
       setPhone(entry.partyPhone);
-      setMatchingContact(`Saved Contact (${entry.partyPhone})`);
-      return;
+      setMatchingContact(`Saved Phone (${entry.partyPhone})`);
     }
-
-    const token = typeof window !== 'undefined' ? localStorage.getItem('google_access_token') : null;
-    if (!token || !entry.partyName) return;
-
-    async function lookupContact() {
-      try {
-        const res = await fetch('/api/contacts', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ accessToken: token, queryName: entry.partyName }),
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (data.matched?.phone) {
-            setPhone(data.matched.phone);
-            setMatchingContact(`${data.matched.name} (${data.matched.phone})`);
-          }
-        }
-      } catch (err) {
-        console.warn('Google Contact auto-lookup error:', err);
-      }
-    }
-
-    lookupContact();
-  }, [entry.partyName, entry.partyPhone]);
+  }, [entry.partyPhone]);
 
   // Directly send 1-on-1 automated WhatsApp payment message from Twilio without opening WhatsApp
   const handleDirectTwilioWhatsAppSend = async () => {
@@ -164,7 +139,7 @@ export default function UpiPaymentLink({
           </label>
           {matchingContact && (
             <span className="text-[10px] font-mono text-emerald-300 bg-emerald-500/20 px-2 py-0.5 rounded-md border border-emerald-500/30">
-              ✓ Google Contact
+              ✓ Saved Phone
             </span>
           )}
         </div>
