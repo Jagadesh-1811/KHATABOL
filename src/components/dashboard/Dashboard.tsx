@@ -43,6 +43,8 @@ import ReceiptLongRoundedIcon from '@mui/icons-material/ReceiptLongRounded';
 import PeopleAltRoundedIcon from '@mui/icons-material/PeopleAltRounded';
 import WhatsAppIcon from '@mui/icons-material/WhatsApp';
 import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
+import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded';
+import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
 
 export default function Dashboard() {
   const { user, signOut, deleteAccount } = useAuth();
@@ -129,6 +131,12 @@ export default function Dashboard() {
   });
   const [scheduleSavedToast, setScheduleSavedToast] = useState(false);
   const [dismissed30DayAlert, setDismissed30DayAlert] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('khatabol_sidebar_collapsed') === 'true';
+    }
+    return false;
+  });
   const [nowMs] = useState<number>(() => Date.now());
   const [activeNotificationBanner, setActiveNotificationBanner] = useState<{
     time: string;
@@ -760,76 +768,104 @@ export default function Dashboard() {
     setTimeout(() => setScheduleSavedToast(false), 3000);
   };
 
+  const toggleSidebar = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('khatabol_sidebar_collapsed', String(next));
+      }
+      return next;
+    });
+  };
+
   return (
     <div className="min-h-screen text-white flex flex-col lg:flex-row w-full select-none bg-[#07080a] relative overflow-x-hidden lg:h-screen lg:overflow-hidden">
-      {/* ─── DESKTOP SLIDE BAR (SIDEBAR IN FIXED POSITION) ─── */}
-      <aside className="hidden lg:flex w-72 h-screen fixed inset-y-0 left-0 top-0 flex-col justify-between p-6 glass-surface border-r border-white/15 shadow-2xl z-40 shrink-0">
-        <div className="space-y-6">
-          {/* Logo & Branding */}
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl flex items-center justify-center shadow-md overflow-hidden shrink-0">
-              <img
-                src="/khatabol-icon-bw-dark.svg"
-                alt="Khatabol Logo"
-                className="w-full h-full object-cover"
-              />
+      {/* ─── DESKTOP SLIDE BAR (SIDEBAR IN FIXED POSITION WITH MINIMIZE OPTION) ─── */}
+      <aside
+        className={`hidden lg:flex h-screen fixed inset-y-0 left-0 top-0 flex-col justify-between glass-surface border-r border-white/15 shadow-2xl z-40 shrink-0 transition-all duration-300 ${
+          sidebarCollapsed ? 'w-20 p-3 items-center' : 'w-72 p-6'
+        }`}
+      >
+        <div className={`space-y-6 w-full ${sidebarCollapsed ? 'flex flex-col items-center' : ''}`}>
+          {/* Logo, Branding & Minimize Toggle */}
+          <div className={`flex items-center w-full ${sidebarCollapsed ? 'flex-col gap-3' : 'justify-between gap-2'}`}>
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-2xl flex items-center justify-center shadow-md overflow-hidden shrink-0">
+                <img
+                  src="/khatabol-icon-bw-dark.svg"
+                  alt="Khatabol Logo"
+                  className="w-full h-full object-cover"
+                />
+              </div>
+              {!sidebarCollapsed && (
+                <div className="min-w-0">
+                  <h1 className="font-num font-black text-xl text-white leading-none tracking-tight truncate">Khatabol</h1>
+                  <p className="text-[11px] text-white/70 font-semibold mt-0.5 truncate">
+                    {language === 'te'
+                      ? 'డెస్క్‌టాప్ వాయిస్ ఓఎస్'
+                      : language === 'hi'
+                      ? 'डेस्कटॉप वॉइस ओएस'
+                      : 'Desktop Voice OS'}
+                  </p>
+                </div>
+              )}
             </div>
-            <div>
-              <h1 className="font-num font-black text-xl text-white leading-none tracking-tight">Khatabol</h1>
-              <p className="text-[11px] text-white/70 font-semibold mt-0.5">
-                {language === 'te'
-                  ? 'డెస్క్‌టాప్ వాయిస్ ఓఎస్'
-                  : language === 'hi'
-                  ? 'डेस्कटॉप वॉइस ओएस'
-                  : 'Desktop Voice OS'}
-              </p>
-            </div>
+            <button
+              type="button"
+              onClick={toggleSidebar}
+              aria-label={sidebarCollapsed ? 'Expand Sidebar' : 'Minimize Sidebar'}
+              title={sidebarCollapsed ? 'Expand Sidebar' : 'Minimize Sidebar'}
+              className="w-8 h-8 rounded-xl glass-icon-fade border border-white/15 flex items-center justify-center text-white/80 hover:text-white hover:bg-white/15 transition shrink-0 cursor-pointer"
+            >
+              {sidebarCollapsed ? <ChevronRightRoundedIcon sx={{ fontSize: 18 }} /> : <ChevronLeftRoundedIcon sx={{ fontSize: 18 }} />}
+            </button>
           </div>
 
           {/* Usage Mode Toggle (Personal vs Business) */}
-          <div className="space-y-2">
-            <span className="text-[11px] font-bold text-white/60 uppercase tracking-wider block">
-              {language === 'te' ? 'లెడ్జర్ వినియోగ విధానం' : language === 'hi' ? 'खाता उपयोग मोड' : 'Ledger Usage Mode'}
-            </span>
-            <div className="grid grid-cols-2 p-1.5 rounded-2xl glass-pill-bw border border-white/20 gap-1.5">
+          <div className={`space-y-2 w-full ${sidebarCollapsed ? 'flex flex-col items-center' : ''}`}>
+            {!sidebarCollapsed && (
+              <span className="text-[11px] font-bold text-white/60 uppercase tracking-wider block">
+                {language === 'te' ? 'లెడ్జర్ వినియోగ విధానం' : language === 'hi' ? 'खाता उपयोग मोड' : 'Ledger Usage Mode'}
+              </span>
+            )}
+            <div
+              className={`p-1.5 rounded-2xl glass-pill-bw border border-white/20 gap-1.5 ${
+                sidebarCollapsed ? 'flex flex-col w-12' : 'grid grid-cols-2'
+              }`}
+            >
               <button
                 onClick={() => handleUsageModeChange('business')}
-                className={`flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-bold transition ${
+                title={language === 'te' ? 'వ్యాపారం' : language === 'hi' ? 'व्यापार' : 'Business'}
+                className={`flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer ${
                   usageMode === 'business'
                     ? 'bg-white text-black font-extrabold shadow-md'
                     : 'text-white/80 hover:text-white hover:bg-white/10'
                 }`}
               >
                 <StorefrontRoundedIcon sx={{ fontSize: 16 }} />
-                <span>{language === 'te' ? 'వ్యాపారం' : language === 'hi' ? 'व्यापार' : 'Business'}</span>
+                {!sidebarCollapsed && <span>{language === 'te' ? 'వ్యాపారం' : language === 'hi' ? 'व्यापार' : 'Business'}</span>}
               </button>
               <button
                 onClick={() => handleUsageModeChange('personal')}
-                className={`flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-bold transition ${
+                title={language === 'te' ? 'వ్యక్తిగతం' : language === 'hi' ? 'पर्सनल' : 'Personal'}
+                className={`flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer ${
                   usageMode === 'personal'
                     ? 'bg-white text-black font-extrabold shadow-md'
                     : 'text-white/80 hover:text-white hover:bg-white/10'
                 }`}
               >
                 <PersonRoundedIcon sx={{ fontSize: 16 }} />
-                <span>{language === 'te' ? 'వ్యక్తిగతం' : language === 'hi' ? 'पर्सनल' : 'Personal'}</span>
+                {!sidebarCollapsed && <span>{language === 'te' ? 'వ్యక్తిగతం' : language === 'hi' ? 'पर्सनल' : 'Personal'}</span>}
               </button>
             </div>
           </div>
 
           {/* Sidebar Navigation Links */}
-          <nav className="space-y-2 pt-2">
+          <nav className="space-y-2 pt-2 w-full">
             <button
               onClick={() => setActiveTab('home')}
-              className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-xs font-extrabold transition ${
-                activeTab === 'home'
-                  ? 'bg-white/15 text-white border border-white/25 shadow-lg'
-                  : 'text-white/70 hover:bg-white/10 hover:text-white'
-              }`}
-            >
-              <DashboardRoundedIcon sx={{ fontSize: 20 }} />
-              <span>
-                {usageMode === 'business'
+              title={
+                usageMode === 'business'
                   ? language === 'te'
                     ? 'వ్యాపార డ్యాష్‌బోర్డ్'
                     : language === 'hi'
@@ -839,31 +875,69 @@ export default function Dashboard() {
                   ? 'వ్యక్తిగత డ్యాష్‌బోర్డ్'
                   : language === 'hi'
                   ? 'पर्सनल डैशबोर्ड'
-                  : 'Personal Dashboard'}
-              </span>
+                  : 'Personal Dashboard'
+              }
+              className={`w-full flex items-center ${sidebarCollapsed ? 'justify-center px-2' : 'gap-3 px-4'} py-3 rounded-2xl text-xs font-extrabold transition cursor-pointer ${
+                activeTab === 'home'
+                  ? 'bg-white/15 text-white border border-white/25 shadow-lg'
+                  : 'text-white/70 hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              <DashboardRoundedIcon sx={{ fontSize: 20 }} />
+              {!sidebarCollapsed && (
+                <span>
+                  {usageMode === 'business'
+                    ? language === 'te'
+                      ? 'వ్యాపార డ్యాష్‌బోర్డ్'
+                      : language === 'hi'
+                      ? 'व्यापार डैशबोर्ड'
+                      : 'Business Dashboard'
+                    : language === 'te'
+                    ? 'వ్యక్తిగత డ్యాష్‌బోర్డ్'
+                    : language === 'hi'
+                    ? 'पर्सनल डैशबोर्ड'
+                    : 'Personal Dashboard'}
+                </span>
+              )}
             </button>
 
             <button
               onClick={() => setActiveTab('history')}
-              className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-xs font-extrabold transition ${
+              title={
+                language === 'te'
+                  ? 'నెలవారీ చరిత్ర & లెక్కలు'
+                  : language === 'hi'
+                  ? 'मासिक इतिहास और नोड्स'
+                  : 'Monthly History & Nodes'
+              }
+              className={`w-full flex items-center ${sidebarCollapsed ? 'justify-center px-2' : 'gap-3 px-4'} py-3 rounded-2xl text-xs font-extrabold transition cursor-pointer ${
                 activeTab === 'history'
                   ? 'bg-white/15 text-white border border-white/25 shadow-lg'
                   : 'text-white/70 hover:bg-white/10 hover:text-white'
               }`}
             >
               <HistoryRoundedIcon sx={{ fontSize: 20 }} />
-              <span>
-                {language === 'te'
-                  ? 'నెలవారీ చరిత్ర & లెక్కలు'
-                  : language === 'hi'
-                  ? 'मासिक इतिहास और नोड्स'
-                  : 'Monthly History & Nodes'}
-              </span>
+              {!sidebarCollapsed && (
+                <span>
+                  {language === 'te'
+                    ? 'నెలవారీ చరిత్ర & లెక్కలు'
+                    : language === 'hi'
+                    ? 'मासिक इतिहास और नोड्स'
+                    : 'Monthly History & Nodes'}
+                </span>
+              )}
             </button>
 
             <button
               onClick={() => setActiveTab('profile')}
-              className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-xs font-extrabold transition ${
+              title={
+                language === 'te'
+                  ? 'ప్రొఫైల్ & వాయిస్ షెడ్యూల్'
+                  : language === 'hi'
+                  ? 'प्रोफ़ाइल और वॉइस शेड्यूल'
+                  : 'Profile & Voice Schedule'
+              }
+              className={`w-full flex items-center ${sidebarCollapsed ? 'justify-center px-2' : 'gap-3 px-4'} py-3 rounded-2xl text-xs font-extrabold transition cursor-pointer ${
                 activeTab === 'profile'
                   ? 'bg-white/15 text-white border border-white/25 shadow-lg'
                   : 'text-white/70 hover:bg-white/10 hover:text-white'
@@ -879,106 +953,155 @@ export default function Dashboard() {
               ) : (
                 <PersonRoundedIcon sx={{ fontSize: 20 }} />
               )}
-              <span>
-                {language === 'te'
-                  ? 'ప్రొఫైల్ & వాయిస్ షెడ్యూల్'
-                  : language === 'hi'
-                  ? 'प्रोफ़ाइल और वॉइस शेड्यूल'
-                  : 'Profile & Voice Schedule'}
-              </span>
+              {!sidebarCollapsed && (
+                <span>
+                  {language === 'te'
+                    ? 'ప్రొఫైల్ & వాయిస్ షెడ్యూల్'
+                    : language === 'hi'
+                    ? 'प्रोफ़ाइल और वॉइस शेड्यूल'
+                    : 'Profile & Voice Schedule'}
+                </span>
+              )}
             </button>
           </nav>
 
           {/* Verbal Financial Audit Quick Action Button */}
-          <div className="p-4 rounded-3xl glass-surface border border-white/20 space-y-2.5">
-            <div className="flex items-center justify-between text-xs font-bold text-white">
-              <span>
-                {language === 'te'
-                  ? 'వాయిస్ ఆర్థిక ఆడిట్'
-                  : language === 'hi'
-                  ? 'वॉइस वित्तीय ऑडिट'
-                  : 'Voice Financial Audit'}
-              </span>
-              <RecordVoiceOverRoundedIcon sx={{ fontSize: 18 }} className="text-emerald-400" />
-            </div>
-            <p className="text-[11px] text-white/70 leading-relaxed font-medium">
-              {language === 'te'
-                ? 'మీ మొత్తం నగదు మరియు అప్పుల వివరాలు స్వయంగా వినండి.'
-                : language === 'hi'
-                ? 'अपने पूरे पैसे और उधारी का विवरण आवाज़ में सुनें।'
-                : 'Listen to your complete money breakdown spoken aloud.'}
-            </p>
+          {sidebarCollapsed ? (
             <button
               onClick={() => handleSpeakFinancialAudit('all')}
-              className={`w-full py-2.5 rounded-xl font-extrabold text-xs flex items-center justify-center gap-1.5 transition ${
+              title={isSpeakingSummary ? 'Stop Speaking' : 'Voice Financial Audit'}
+              className={`w-12 h-12 rounded-2xl flex items-center justify-center transition cursor-pointer ${
                 isSpeakingSummary
                   ? 'bg-rose-500 text-white animate-pulse'
                   : 'bg-white text-black hover:bg-white/90 shadow-md'
               }`}
             >
-              {isSpeakingSummary ? <StopRoundedIcon sx={{ fontSize: 16 }} /> : <VolumeUpRoundedIcon sx={{ fontSize: 16 }} />}
-              <span>
-                {isSpeakingSummary
-                  ? language === 'te'
-                    ? 'మాట్లాడటం ఆపు'
-                    : language === 'hi'
-                    ? 'बोलना बंद करें'
-                    : 'Stop Speaking'
-                  : language === 'te'
-                  ? 'సారాంశం వినండి'
-                  : language === 'hi'
-                  ? 'सारांश सुनें'
-                  : 'Speak Summary'}
-              </span>
+              {isSpeakingSummary ? <StopRoundedIcon sx={{ fontSize: 20 }} /> : <VolumeUpRoundedIcon sx={{ fontSize: 20 }} />}
             </button>
-          </div>
+          ) : (
+            <div className="p-4 rounded-3xl glass-surface border border-white/20 space-y-2.5">
+              <div className="flex items-center justify-between text-xs font-bold text-white">
+                <span>
+                  {language === 'te'
+                    ? 'వాయిస్ ఆర్థిక ఆడిట్'
+                    : language === 'hi'
+                    ? 'वॉइस वित्तीय ऑडिट'
+                    : 'Voice Financial Audit'}
+                </span>
+                <RecordVoiceOverRoundedIcon sx={{ fontSize: 18 }} className="text-emerald-400" />
+              </div>
+              <p className="text-[11px] text-white/70 leading-relaxed font-medium">
+                {language === 'te'
+                  ? 'మీ మొత్తం నగదు మరియు అప్పుల వివరాలు స్వయంగా వినండి.'
+                  : language === 'hi'
+                  ? 'अपने पूरे पैसे और उधारी का विवरण आवाज़ में सुनें।'
+                  : 'Listen to your complete money breakdown spoken aloud.'}
+              </p>
+              <button
+                onClick={() => handleSpeakFinancialAudit('all')}
+                className={`w-full py-2.5 rounded-xl font-extrabold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                  isSpeakingSummary
+                    ? 'bg-rose-500 text-white animate-pulse'
+                    : 'bg-white text-black hover:bg-white/90 shadow-md'
+                }`}
+              >
+                {isSpeakingSummary ? <StopRoundedIcon sx={{ fontSize: 16 }} /> : <VolumeUpRoundedIcon sx={{ fontSize: 16 }} />}
+                <span>
+                  {isSpeakingSummary
+                    ? language === 'te'
+                      ? 'మాట్లాడటం ఆపు'
+                      : language === 'hi'
+                      ? 'बोलना बंद करें'
+                      : 'Stop Speaking'
+                    : language === 'te'
+                    ? 'సారాంశం వినండి'
+                    : language === 'hi'
+                    ? 'सारांश सुनें'
+                    : 'Speak Summary'}
+                </span>
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Sidebar Footer: Language selector & Logout */}
-        <div className="pt-4 border-t border-white/15 space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-1.5 text-xs text-white/80 font-bold">
-              <TranslateRoundedIcon sx={{ fontSize: 16 }} />
-              <span>{language === 'te' ? 'భాష:' : language === 'hi' ? 'भाषा:' : 'Language:'}</span>
+        <div className={`pt-4 border-t border-white/15 space-y-3 w-full ${sidebarCollapsed ? 'flex flex-col items-center' : ''}`}>
+          {!sidebarCollapsed ? (
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-1.5 text-xs text-white/80 font-bold">
+                <TranslateRoundedIcon sx={{ fontSize: 16 }} />
+                <span>{language === 'te' ? 'భాష:' : language === 'hi' ? 'भाषा:' : 'Language:'}</span>
+              </div>
+              <select
+                value={language}
+                onChange={(e) => handleLanguageChange(e.target.value as SupportedLanguage)}
+                className="bg-[#121316] text-xs font-bold text-white px-2 py-1 rounded-lg border border-white/20 outline-none cursor-pointer"
+              >
+                <option value="te">తెలుగు</option>
+                <option value="hi">हिंदी</option>
+                <option value="en">English</option>
+              </select>
             </div>
+          ) : (
             <select
               value={language}
               onChange={(e) => handleLanguageChange(e.target.value as SupportedLanguage)}
-              className="bg-[#121316] text-xs font-bold text-white px-2 py-1 rounded-lg border border-white/20 outline-none cursor-pointer"
+              title="Language"
+              className="w-12 bg-[#121316] text-[10px] font-bold text-white px-1 py-1.5 rounded-lg border border-white/20 outline-none cursor-pointer text-center"
             >
-              <option value="te">తెలుగు</option>
-              <option value="hi">हिंदी</option>
-              <option value="en">English</option>
+              <option value="te">TE</option>
+              <option value="hi">HI</option>
+              <option value="en">EN</option>
             </select>
-          </div>
+          )}
 
           {/* Active User Badge in Sidebar */}
-          <div className="flex items-center gap-2.5 p-2 rounded-xl bg-white/5 border border-white/10">
-            <div className="w-8 h-8 rounded-lg glass-icon-fade flex items-center justify-center font-bold text-xs shrink-0 overflow-hidden">
+          {!sidebarCollapsed ? (
+            <div className="flex items-center gap-2.5 p-2 rounded-xl bg-white/5 border border-white/10">
+              <div className="w-8 h-8 rounded-lg glass-icon-fade flex items-center justify-center font-bold text-xs shrink-0 overflow-hidden">
+                {user?.photoURL ? (
+                  <img src={user.photoURL} alt={user.displayName || 'Google Account'} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                ) : (
+                  <span>{user?.displayName ? user.displayName.slice(0, 2).toUpperCase() : 'KB'}</span>
+                )}
+              </div>
+              <div className="overflow-hidden">
+                <p className="text-xs font-bold text-white truncate">{user?.displayName || 'Khatabol Vendor'}</p>
+                <p className="text-[10px] text-white/60 truncate font-mono">{user?.email || user?.phoneNumber || '+91 98765 43210'}</p>
+              </div>
+            </div>
+          ) : (
+            <div
+              title={user?.displayName || 'Khatabol Vendor'}
+              className="w-10 h-10 rounded-xl glass-icon-fade flex items-center justify-center font-bold text-xs shrink-0 overflow-hidden border border-white/15"
+            >
               {user?.photoURL ? (
                 <img src={user.photoURL} alt={user.displayName || 'Google Account'} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
               ) : (
                 <span>{user?.displayName ? user.displayName.slice(0, 2).toUpperCase() : 'KB'}</span>
               )}
             </div>
-            <div className="overflow-hidden">
-              <p className="text-xs font-bold text-white truncate">{user?.displayName || 'Khatabol Vendor'}</p>
-              <p className="text-[10px] text-white/60 truncate font-mono">{user?.email || user?.phoneNumber || '+91 98765 43210'}</p>
-            </div>
-          </div>
+          )}
 
           <button
             onClick={signOut}
-            className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-bold glass-icon-fade hover:bg-white/20 transition text-white"
+            title={language === 'te' ? 'లాగ్ అవుట్' : language === 'hi' ? 'साइन आउट' : 'Sign Out'}
+            className={`w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-bold glass-icon-fade hover:bg-white/20 transition text-white cursor-pointer ${
+              sidebarCollapsed ? 'w-12 px-0' : ''
+            }`}
           >
             <LogoutRoundedIcon sx={{ fontSize: 16 }} />
-            <span>{language === 'te' ? 'లాగ్ అవుట్' : language === 'hi' ? 'साइन आउट' : 'Sign Out'}</span>
+            {!sidebarCollapsed && <span>{language === 'te' ? 'లాగ్ అవుట్' : language === 'hi' ? 'साइन आउट' : 'Sign Out'}</span>}
           </button>
         </div>
       </aside>
 
       {/* ─── MAIN APP WORKSPACE (OFFSET FOR FIXED DESKTOP SIDEBAR) ─── */}
-      <div className="flex-1 flex flex-col min-h-screen lg:min-h-0 lg:h-screen lg:ml-72 lg:overflow-hidden">
+      <div
+        className={`flex-1 flex flex-col min-h-screen lg:min-h-0 lg:h-screen lg:overflow-hidden transition-all duration-300 ${
+          sidebarCollapsed ? 'lg:ml-20' : 'lg:ml-72'
+        }`}
+      >
         {/* Top Header (Fixed at top of workspace) */}
         <header className="sticky top-0 z-30 shrink-0 glass-surface px-4 lg:px-8 py-3.5 border-b border-white/15 shadow-md flex items-center justify-between backdrop-blur-2xl">
           <div className="flex items-center gap-3">

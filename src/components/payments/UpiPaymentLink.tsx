@@ -1,9 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
+import QRCode from 'qrcode';
 import { Entry } from '@/lib/types';
 import { formatINR } from '@/lib/utils/dates';
 import { SupportedLanguage } from '@/lib/utils/i18n';
+import { buildUpiIntentLink } from '@/lib/utils/whatsapp';
 import QrCode2RoundedIcon from '@mui/icons-material/QrCode2Rounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import WhatsAppIcon from '@mui/icons-material/WhatsApp';
@@ -11,6 +13,8 @@ import ContactPhoneRoundedIcon from '@mui/icons-material/ContactPhoneRounded';
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
 import ErrorOutlineRoundedIcon from '@mui/icons-material/ErrorOutlineRounded';
 import SendRoundedIcon from '@mui/icons-material/SendRounded';
+import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded';
+import ShareRoundedIcon from '@mui/icons-material/ShareRounded';
 
 interface UpiPaymentLinkProps {
   entry: Entry;
@@ -34,10 +38,79 @@ export default function UpiPaymentLink({
   const [sending, setSending] = useState(false);
   const [sentSuccess, setSentSuccess] = useState(false);
   const [error, setError] = useState<string>('');
+  const qrCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  const remaining = entry.amount - entry.paidAmount;
+  const remaining = Math.max(0, entry.amount - entry.paidAmount);
 
-  // Directly send 1-on-1 automated WhatsApp payment message from Twilio without opening WhatsApp
+  const upiLink = useMemo(() => {
+    return buildUpiIntentLink({
+      vendorUpiId: vendorUpiId || 'khatabol@upi',
+      vendorName: vendorName || 'Khatabol Store',
+      amount: remaining,
+      note: `${entry.item || 'Khata Due'} - ${entry.partyName || 'Customer'}`,
+    });
+  }, [vendorUpiId, vendorName, remaining, entry.item, entry.partyName]);
+
+  // Render dynamic NPCI UPI QR code for this exact payment
+  useEffect(() => {
+    const canvas = qrCanvasRef.current;
+    if (!canvas || !upiLink) return;
+    QRCode.toCanvas(
+      canvas,
+      upiLink,
+      {
+        width: 184,
+        margin: 2,
+        color: {
+          dark: '#07080a',
+          light: '#ffffff',
+        },
+        errorCorrectionLevel: 'M',
+      },
+      (err) => {
+        if (err) console.warn('QR render warning:', err);
+      }
+    );
+  }, [upiLink]);
+
+  const handleDownloadQr = () => {
+    const canvas = qrCanvasRef.current;
+    if (!canvas) return;
+    const dataUrl = canvas.toDataURL('image/png');
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = `khatabol-upi-${(entry.partyName || 'payment').replace(/\s+/g, '-').toLowerCase()}-${remaining}.png`;
+    a.click();
+  };
+
+  const handleShareQrAndBill = async () => {
+    const canvas = qrCanvasRef.current;
+    const shareText = `${vendorName} • ${entry.partyName || 'Customer'}\nPending Due: ${formatINR(remaining)}${entry.item ? `\nItem: ${entry.item}` : ''}\nPay via UPI: ${upiLink}`;
+    if (typeof navigator !== 'undefined' && navigator.share && canvas) {
+      try {
+        const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+        if (blob) {
+          const file = new File([blob], 'khatabol-payment-qr.png', { type: 'image/png' });
+          if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            await navigator.share({
+              title: `Khatabol Payment - ${formatINR(remaining)}`,
+              text: shareText,
+              files: [file],
+            });
+            return;
+          }
+        }
+        await navigator.share({
+          title: `Khatabol Payment - ${formatINR(remaining)}`,
+          text: shareText,
+        });
+      } catch {}
+    } else {
+      handleDownloadQr();
+    }
+  };
+
+  // Directly send 1-on-1 automated WhatsApp payment message from Twilio or pre-filled WhatsApp link
   const handleDirectTwilioWhatsAppSend = async () => {
     if (!phone.trim()) {
       setError('Please provide or verify the customer phone number');
@@ -71,7 +144,7 @@ export default function UpiPaymentLink({
 
       setSentSuccess(true);
 
-      // If Twilio sandbox blocked outbound custom body (requires Content SID on trial), automatically open pre-filled WhatsApp link
+      // If Twilio sandbox blocked outbound custom body, automatically open pre-filled WhatsApp link
       if (data.method === 'direct_link' && data.whatsappUrl && typeof window !== 'undefined') {
         const isMobile = /Android|iPhone|iPad|iPod|webOS|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
         if (isMobile) {
@@ -93,16 +166,17 @@ export default function UpiPaymentLink({
   };
 
   return (
-    <div className="space-y-4 text-white">
+    <div className="space-y-3.5 text-white max-h-[88vh] overflow-y-auto pr-0.5">
       {/* Header */}
       <div className="flex items-center justify-between pb-2 border-b border-white/15">
         <div className="flex items-center gap-2">
           <div className="w-7 h-7 rounded-full glass-icon-fade flex items-center justify-center">
             <QrCode2RoundedIcon sx={{ fontSize: 18 }} className="text-white" />
           </div>
-          <h3 className="font-num font-extrabold text-sm text-white">Direct WhatsApp UPI Dispatch</h3>
+          <h3 className="font-num font-extrabold text-sm text-white">Dynamic UPI QR & WhatsApp</h3>
         </div>
         <button
+          type="button"
           onClick={onClose}
           className="w-7 h-7 rounded-full glass-icon-fade text-white font-bold text-sm flex items-center justify-center transition hover:bg-white/20 cursor-pointer"
         >
@@ -110,23 +184,58 @@ export default function UpiPaymentLink({
         </button>
       </div>
 
-      {/* Bill & Owner Business Summary */}
-      <div className="glass-surface border border-white/15 rounded-2xl p-4 text-center space-y-2">
-        <p className="text-white/80 text-xs font-bold uppercase tracking-wider">
-          {entry.partyName || 'Customer'} • {language === 'te' ? 'బాకీ మొత్తం' : language === 'hi' ? 'बकाया हिसाब' : 'Due Amount'}
-        </p>
-        <p className="text-3xl font-num font-black text-white tracking-tight drop-shadow-[0_2px_10px_rgba(255,255,255,0.3)]">
-          {formatINR(remaining)}
-        </p>
-        {entry.item && (
-          <p className="text-xs text-white/90 font-semibold">
-            {language === 'te' ? 'వస్తువు:' : language === 'hi' ? 'सामान:' : 'Item:'} {entry.item}
-          </p>
-        )}
+      {/* Dynamic QR Code + Bill Summary */}
+      <div className="glass-surface border border-white/15 rounded-2xl p-4 text-center space-y-2.5">
+        <div className="flex items-center justify-between text-left">
+          <div>
+            <p className="text-white/70 text-[11px] font-bold uppercase tracking-wider">
+              {entry.partyName || 'Customer'} • {language === 'te' ? 'బాకీ మొత్తం' : language === 'hi' ? 'बकाया' : 'Due'}
+            </p>
+            <p className="text-2xl font-num font-black text-white tracking-tight">
+              {formatINR(remaining)}
+            </p>
+            {entry.item && (
+              <p className="text-[11px] text-white/80 font-semibold">
+                {language === 'te' ? 'వస్తువు:' : language === 'hi' ? 'सामान:' : 'Item:'} {entry.item}
+              </p>
+            )}
+          </div>
+          <div className="text-right text-[10px] font-mono text-white/70">
+            <p className="text-white font-bold">{vendorName}</p>
+            <p className="text-emerald-400 font-bold">{vendorUpiId}</p>
+          </div>
+        </div>
 
-        <div className="pt-2 border-t border-white/10 flex items-center justify-between text-[11px] font-mono text-white/70">
-          <span>Store: <strong className="text-white">{vendorName}</strong></span>
-          <span>UPI: <strong className="text-emerald-400">{vendorUpiId}</strong></span>
+        {/* Scannable Dynamic QR */}
+        <div className="flex flex-col items-center justify-center pt-1">
+          <div className="p-2.5 rounded-2xl bg-white shadow-[0_8px_30px_rgba(255,255,255,0.2)] inline-block">
+            <canvas ref={qrCanvasRef} className="rounded-lg block" />
+          </div>
+          <p className="text-[10px] text-white/70 font-semibold mt-2">
+            {language === 'te'
+              ? 'PhonePe / GPay / Paytm తో స్కాన్ చేసి చెల్లించండి'
+              : language === 'hi'
+              ? 'PhonePe / GPay / Paytm से स्कैन करके भुगतान करें'
+              : 'Scan with PhonePe, GPay, or Paytm to pay exact amount'}
+          </p>
+          <div className="flex items-center gap-2 mt-2">
+            <button
+              type="button"
+              onClick={handleDownloadQr}
+              className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-[11px] font-bold text-white flex items-center gap-1 transition cursor-pointer"
+            >
+              <DownloadRoundedIcon sx={{ fontSize: 14 }} />
+              <span>Save QR</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleShareQrAndBill}
+              className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-[11px] font-bold text-white flex items-center gap-1 transition cursor-pointer"
+            >
+              <ShareRoundedIcon sx={{ fontSize: 14 }} />
+              <span>Share QR</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -162,7 +271,7 @@ export default function UpiPaymentLink({
       {sentSuccess ? (
         <div className="p-3.5 rounded-2xl bg-emerald-950/80 border border-emerald-500/50 text-emerald-200 text-xs font-bold flex items-center justify-center gap-2 animate-in zoom-in-95">
           <CheckCircleRoundedIcon sx={{ fontSize: 20 }} className="text-emerald-400" />
-          <span>UPI WhatsApp bill sent directly to customer via Twilio!</span>
+          <span>UPI WhatsApp bill sent directly to customer!</span>
         </div>
       ) : (
         <button
@@ -174,7 +283,7 @@ export default function UpiPaymentLink({
           {sending ? (
             <span className="flex items-center gap-2">
               <span className="w-4 h-4 border-2 border-black border-t-transparent rounded-full animate-spin" />
-              <span>Sending WhatsApp Message via Twilio...</span>
+              <span>Sending WhatsApp Message...</span>
             </span>
           ) : (
             <>
@@ -182,10 +291,10 @@ export default function UpiPaymentLink({
               <SendRoundedIcon sx={{ fontSize: 16 }} />
               <span>
                 {language === 'te'
-                  ? 'Twilio ద్వారా డైరెక్ట్‌గా వాట్సాప్ సందేశం పంపండి'
+                  ? 'వాట్సాప్‌లో బిల్ & UPI లింక్ పంపండి'
                   : language === 'hi'
-                  ? 'Twilio से सीधे व्हाट्सएप संदेश भेजें'
-                  : 'Send WhatsApp Message via Twilio'}
+                  ? 'व्हाट्सएप पर बिल और UPI लिंक भेजें'
+                  : 'Send WhatsApp Bill & UPI Link'}
               </span>
             </>
           )}
