@@ -279,3 +279,16 @@ body {
     display: none;
   }
 }
+
+/* Accessible keyboard focus & smooth scrolling */
+html {
+  scroll-behavior: smooth;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid rgba(56, 189, 248, 0.85);
+  outline-offset: 2px;
+}

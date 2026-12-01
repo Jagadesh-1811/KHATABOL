@@ -1819,7 +1819,7 @@ export default function Dashboard() {
               </div>
 
               <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
-                {/* Search Bar */}
+                {/* Search Bar with instant Clear button */}
                 <div className="relative flex-1">
                   <SearchRoundedIcon sx={{ fontSize: 18 }} className="absolute left-3 top-1/2 -translate-y-1/2 text-white/50" />
                   <input
@@ -1827,9 +1827,32 @@ export default function Dashboard() {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder={`Search ${usageMode === 'personal' ? 'personal spendings' : 'business ledger'}...`}
-                    className="w-full bg-white/5 border border-white/15 rounded-2xl pl-9 pr-4 py-2 text-xs font-bold text-white placeholder-white/40 outline-none focus:border-white/40 transition"
+                    className="w-full bg-white/5 border border-white/15 rounded-2xl pl-9 pr-9 py-2.5 text-xs font-bold text-white placeholder-white/40 outline-none focus:border-white/40 transition"
                   />
+                  {searchQuery.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      aria-label="Clear search"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-white/80 cursor-pointer"
+                    >
+                      <CloseRoundedIcon sx={{ fontSize: 13 }} />
+                    </button>
+                  )}
                 </div>
+
+                {(categoryFilter !== 'all' || searchQuery.trim() !== '') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCategoryFilter('all');
+                      setSearchQuery('');
+                    }}
+                    className="px-3 py-2 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/20 text-[11px] font-bold text-white/90 shrink-0 transition cursor-pointer"
+                  >
+                    {language === 'te' ? 'ఫిల్టర్ క్లియర్' : language === 'hi' ? 'फ़िल्टर हटाएं' : 'Reset Filters'}
+                  </button>
+                )}
 
                 {/* Category Dropdown Option */}
                 <div className="flex items-center gap-2 bg-white/10 border border-white/20 rounded-2xl px-3 py-1.5 shrink-0 focus-within:border-white/50 transition">

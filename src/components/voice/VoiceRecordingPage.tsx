@@ -1299,10 +1299,30 @@ export default function VoiceRecordingPage({
 
         {/* Done / Stop Speaking Action Button & Voice Status */}
         {stage === 'recording' && (
-          <div className="space-y-2">
+          <div className="space-y-2.5">
+            {/* Subtle example voice prompts so users know what to say */}
+            <div className="flex items-center justify-center gap-1.5 flex-wrap">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-white/45">
+                {language === 'te' ? 'ఉదాహరణ:' : language === 'hi' ? 'उदाहरण:' : 'Try saying:'}
+              </span>
+              {(language === 'te'
+                ? ['"రాజు 50 చాయ్"', '"రమేష్ 200 చెల్లించారు"']
+                : language === 'hi'
+                ? ['"राजू 50 चाय"', '"रमेश 200 जमा किए"']
+                : ['"Raju 50 Chai"', '"Ramesh paid 200"']
+              ).map((hint) => (
+                <span
+                  key={hint}
+                  className="text-[10px] font-semibold text-white/65 px-2.5 py-0.5 rounded-full bg-white/5 border border-white/10"
+                >
+                  {hint}
+                </span>
+              ))}
+            </div>
+
             <button
               onClick={handleDoneSpeaking}
-              className="w-full bg-white hover:bg-white/95 text-black font-black py-4 rounded-3xl text-sm md:text-base shadow-[0_0_30px_rgba(255,255,255,0.4)] active:scale-98 transition flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full min-h-[52px] bg-white hover:bg-white/95 text-black font-black py-3.5 rounded-3xl text-sm md:text-base shadow-[0_0_30px_rgba(255,255,255,0.4)] active:scale-98 transition flex items-center justify-center gap-2 cursor-pointer"
             >
               <StopRoundedIcon sx={{ fontSize: 20 }} />
               <span>Done Speaking (Tap to Process)</span>
