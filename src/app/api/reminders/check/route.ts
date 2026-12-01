@@ -75,6 +75,67 @@ export async function GET(req: NextRequest) {
       }
     }
 
+    // Also check for any unsettled credit/borrowed entries that are 30+ days overdue
+    const thirtyDaysAgoIso = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+    const sevenDaysAgoMs = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    const overdueEntriesSnap = await db
+      .collectionGroup('entries')
+      .where('status', '!=', 'settled')
+      .get();
+
+    for (const entryDoc of overdueEntriesSnap.docs) {
+      const entry = entryDoc.data();
+      if (entry.kind !== 'credit_given' && entry.kind !== 'borrowed') continue;
+      const remaining = (entry.amount || 0) - (entry.paidAmount || 0);
+      if (remaining <= 0) continue;
+
+      const dateStr = (entry.entryDate || entry.createdAt) as string | undefined;
+      if (!dateStr || dateStr > thirtyDaysAgoIso) continue;
+
+      // Throttle 30-day overdue push to once every 7 days per entry
+      const lastNotifMs = entry.last30DayNotifAt ? new Date(entry.last30DayNotifAt).getTime() : 0;
+      if (lastNotifMs > sevenDaysAgoMs) continue;
+
+      const uid = entryDoc.ref.parent.parent?.id;
+      if (!uid) continue;
+
+      const settingsSnap = await db.doc(`users/${uid}/settings/main`).get();
+      const fcmToken = settingsSnap.data()?.fcmToken as string | undefined;
+      if (!fcmToken) continue;
+
+      const partyName = entry.partyName || 'Unknown';
+      const title = `30+ Days Overdue: ${partyName}`;
+      const body =
+        entry.kind === 'credit_given'
+          ? `${partyName} owes you ₹${remaining.toLocaleString('en-IN')} (${entry.item || 'udhaar'}) for 30+ days`
+          : `You owe ${partyName} ₹${remaining.toLocaleString('en-IN')} (${entry.item || 'udhaar'}) for 30+ days`;
+
+      try {
+        await messaging.send({
+          token: fcmToken,
+          notification: { title, body },
+          data: { entryId: entryDoc.id, uid, type: 'overdue_30d' },
+          webpush: {
+            notification: {
+              title,
+              body,
+              icon: '/icon-192.png',
+              badge: '/icon-72.png',
+              actions: [
+                { action: 'paid', title: 'Paid' },
+                { action: 'snooze', title: 'Remind Later' },
+              ],
+            },
+          },
+        });
+        await entryDoc.ref.update({ last30DayNotifAt: new Date().toISOString() });
+        sent.push(entryDoc.id);
+      } catch (sendErr) {
+        console.error('FCM 30d overdue send error:', sendErr);
+        errors.push(entryDoc.id);
+      }
+    }
+
     return NextResponse.json({ sent: sent.length, errors: errors.length, today });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);

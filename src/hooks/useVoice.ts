@@ -48,6 +48,8 @@ export function useVoice(
   const { autoSpeak = false } = options;
   const [voiceState, setVoiceState] = useState<VoiceState>({ status: 'idle' });
   const [liveTranscript, setLiveTranscript] = useState<string>('');
+  const [audioLevel, setAudioLevel] = useState<number>(0);
+  const [isSpeechDetected, setIsSpeechDetected] = useState<boolean>(false);
   const liveTranscriptRef = useRef<string>('');
   const sessionFinalizedPrefixRef = useRef<string>('');
 
@@ -61,8 +63,11 @@ export function useVoice(
   const stopRecordingRef = useRef<(() => Promise<void>) | null>(null);
   const hasSpokenRef = useRef<boolean>(false);
   const isRecordingActiveRef = useRef<boolean>(false);
+  const lastLevelUpdateRef = useRef<number>(0);
 
   const cleanupAudio = useCallback(() => {
+    setAudioLevel(0);
+    setIsSpeechDetected(false);
     if (processorRef.current) {
       try {
         processorRef.current.disconnect();
@@ -133,8 +138,39 @@ export function useVoice(
       processorRef.current = processor;
 
       processor.onaudioprocess = (e: AudioProcessingEvent) => {
+        if (!isRecordingActiveRef.current) return;
         const inputData = e.inputBuffer.getChannelData(0);
         pcmChunksRef.current.push(new Float32Array(inputData));
+
+        // Real-time RMS energy calculation for Voice Activity Detection (VAD) & live UI feedback
+        let sumSq = 0;
+        for (let i = 0; i < inputData.length; i += 4) {
+          sumSq += inputData[i] * inputData[i];
+        }
+        const rms = Math.sqrt(sumSq / (inputData.length / 4));
+        const normalizedLevel = Math.min(100, Math.round(rms * 420));
+
+        const now = Date.now();
+        if (now - lastLevelUpdateRef.current > 60) {
+          lastLevelUpdateRef.current = now;
+          setAudioLevel(normalizedLevel);
+        }
+
+        // Energy-based speech detection backup when Web Speech API lags on mobile
+        if (rms > 0.015) {
+          if (!hasSpokenRef.current) {
+            hasSpokenRef.current = true;
+            setIsSpeechDetected(true);
+          }
+          if (silenceTimerRef.current) {
+            clearTimeout(silenceTimerRef.current);
+          }
+          silenceTimerRef.current = setTimeout(() => {
+            if (hasSpokenRef.current && isRecordingActiveRef.current) {
+              stopRecordingRef.current?.();
+            }
+          }, 2100);
+        }
       };
 
       // Connect to destination via a muted gain node (gain = 0) so the AudioNode graph
@@ -177,10 +213,11 @@ export function useVoice(
               if (combined !== liveTranscriptRef.current) {
                 liveTranscriptRef.current = combined;
                 hasSpokenRef.current = true;
+                setIsSpeechDetected(true);
                 setLiveTranscript(combined);
               }
 
-              // Reset silence timer on every new speech input (1.8s pause tolerance for mobile)
+              // Reset silence timer on every new speech input (2.0s pause tolerance for mobile)
               if (silenceTimerRef.current) {
                 clearTimeout(silenceTimerRef.current);
               }
@@ -188,20 +225,23 @@ export function useVoice(
                 if (hasSpokenRef.current && isRecordingActiveRef.current && liveTranscriptRef.current.trim().length > 0) {
                   stopRecordingRef.current?.();
                 }
-              }, 1800);
+              }, 2000);
             }
           };
 
           sr.onend = () => {
             // If still recording when recognition session ends (e.g. mobile Chrome auto-stops),
-            // preserve prior speech in prefix and restart cleanly
+            // preserve prior speech in prefix and restart cleanly after a short guard delay
             if (isRecordingActiveRef.current) {
               if (liveTranscriptRef.current) {
                 sessionFinalizedPrefixRef.current = liveTranscriptRef.current;
               }
-              try {
-                sr.start();
-              } catch {}
+              setTimeout(() => {
+                if (!isRecordingActiveRef.current) return;
+                try {
+                  sr.start();
+                } catch {}
+              }, 120);
             }
           };
 
@@ -268,35 +308,33 @@ export function useVoice(
     try {
       let transcript = liveTranscriptRef.current?.trim() || '';
 
-      // 1. Call Sarvam STT endpoint ONLY IF live browser SpeechRecognition didn't produce a transcript
-      // AND we have recorded PCM chunks available
-      if ((!transcript || transcript.length < 3) && pcmChunks.length > 0) {
+      // 1. Prefer high-accuracy Sarvam STT (saaras:v4) whenever real audio (>= 0.4s) was recorded,
+      // falling back seamlessly to browser liveTranscript if offline or STT fails
+      const totalLength = pcmChunks.reduce((acc, chunk) => acc + chunk.length, 0);
+      if (pcmChunks.length > 0 && totalLength >= sampleRate * 0.4) {
         try {
-          const totalLength = pcmChunks.reduce((acc, chunk) => acc + chunk.length, 0);
-          if (totalLength > 0) {
-            const mergedSamples = new Float32Array(totalLength);
-            let offset = 0;
-            for (const chunk of pcmChunks) {
-              mergedSamples.set(chunk, offset);
-              offset += chunk.length;
-            }
+          const mergedSamples = new Float32Array(totalLength);
+          let offset = 0;
+          for (const chunk of pcmChunks) {
+            mergedSamples.set(chunk, offset);
+            offset += chunk.length;
+          }
 
-            const wavBlob = encodeWAV(mergedSamples, sampleRate);
-            const langConfig = LANGUAGES[language] || LANGUAGES.hi;
-            const sttForm = new FormData();
-            sttForm.append('audio', wavBlob, 'audio.wav');
-            sttForm.append('language', langConfig.sarvamCode);
+          const wavBlob = encodeWAV(mergedSamples, sampleRate);
+          const langConfig = LANGUAGES[language] || LANGUAGES.hi;
+          const sttForm = new FormData();
+          sttForm.append('audio', wavBlob, 'audio.wav');
+          sttForm.append('language', langConfig.sarvamCode);
 
-            const sttRes = await fetch('/api/voice/stt', {
-              method: 'POST',
-              body: sttForm,
-            });
+          const sttRes = await fetch('/api/voice/stt', {
+            method: 'POST',
+            body: sttForm,
+          });
 
-            if (sttRes.ok) {
-              const sttData = await sttRes.json();
-              if (sttData.transcript && sttData.transcript.trim()) {
-                transcript = sttData.transcript.trim();
-              }
+          if (sttRes.ok) {
+            const sttData = await sttRes.json();
+            if (sttData.transcript && sttData.transcript.trim()) {
+              transcript = sttData.transcript.trim();
             }
           }
         } catch (sttErr) {
@@ -368,12 +406,14 @@ export function useVoice(
       silenceTimerRef.current = null;
     }
     hasSpokenRef.current = false;
+    setAudioLevel(0);
+    setIsSpeechDetected(false);
     setVoiceState({ status: 'idle' });
     setLiveTranscript('');
     liveTranscriptRef.current = '';
   }, []);
 
-  return { voiceState, liveTranscript, startRecording, stopRecording, reset };
+  return { voiceState, liveTranscript, audioLevel, isSpeechDetected, startRecording, stopRecording, reset };
 }
 
 /**

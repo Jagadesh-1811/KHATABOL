@@ -128,6 +128,8 @@ export default function Dashboard() {
     return 'both';
   });
   const [scheduleSavedToast, setScheduleSavedToast] = useState(false);
+  const [dismissed30DayAlert, setDismissed30DayAlert] = useState(false);
+  const [nowMs] = useState<number>(() => Date.now());
   const [activeNotificationBanner, setActiveNotificationBanner] = useState<{
     time: string;
     mode: 'business' | 'personal' | 'both';
@@ -368,6 +370,26 @@ export default function Dashboard() {
 
   // Active Filtered Feed
   const currentEntries = usageMode === 'personal' ? personalEntries : businessEntries;
+
+  // 30+ Days Overdue Due Detection (any unsettled credit_given or borrowed entry >= 30 days old)
+  const overdue30DaysEntries = useMemo(() => {
+    const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
+    return entries.filter((e) => {
+      if (e.status === 'settled') return false;
+      const remaining = (e.amount || 0) - (e.paidAmount || 0);
+      if (remaining <= 0) return false;
+      if (e.kind !== 'credit_given' && e.kind !== 'borrowed') return false;
+      const dateStr = e.entryDate || e.createdAt;
+      if (!dateStr) return false;
+      const entryMs = new Date(dateStr).getTime();
+      if (Number.isNaN(entryMs)) return false;
+      return nowMs - entryMs >= thirtyDaysMs;
+    });
+  }, [entries, nowMs]);
+
+  const overdue30DaysTotal = useMemo(() => {
+    return overdue30DaysEntries.reduce((sum, e) => sum + ((e.amount || 0) - (e.paidAmount || 0)), 0);
+  }, [overdue30DaysEntries]);
 
   const filteredEntries = useMemo(() => {
     return currentEntries.filter((e) => {
@@ -697,6 +719,32 @@ export default function Dashboard() {
     homeUsages,
     rentalPurposes,
   ]);
+
+  // Trigger 30-day overdue notification once per day when 30+ day pending dues exist
+  useEffect(() => {
+    if (typeof window === 'undefined' || overdue30DaysEntries.length === 0) return;
+    const todayKey = new Date().toISOString().split('T')[0];
+    const lastNotifDate = localStorage.getItem('khatabol_30d_due_notif_date');
+    if (lastNotifDate === todayKey) return;
+
+    localStorage.setItem('khatabol_30d_due_notif_date', todayKey);
+    const count = overdue30DaysEntries.length;
+    const title =
+      language === 'te'
+        ? `30+ రోజుల బాకీ హెచ్చరిక (${count})`
+        : language === 'hi'
+        ? `30+ दिन से बकाया अलर्ट (${count})`
+        : `30+ Days Due Alert (${count})`;
+    const body =
+      language === 'te'
+        ? `${count} ఖాతాలలో మొత్తం ${formatINR(overdue30DaysTotal)} బాకీ 30 రోజులకు పైగా పెండింగ్‌లో ఉంది.`
+        : language === 'hi'
+        ? `${count} खातों में कुल ${formatINR(overdue30DaysTotal)} पिछले 30+ दिनों से बकाया है।`
+        : `${count} pending ${count === 1 ? 'due' : 'dues'} totaling ${formatINR(overdue30DaysTotal)} are overdue by 30+ days.`;
+
+    playNotificationChime();
+    triggerAppNotification(title, body);
+  }, [overdue30DaysEntries, overdue30DaysTotal, language]);
 
   // Save Schedule settings
   const handleSaveSchedule = async () => {
@@ -1163,6 +1211,74 @@ export default function Dashboard() {
                 type="button"
                 onClick={() => setActiveNotificationBanner(null)}
                 className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/15 border border-white/15 text-white/70 hover:text-white font-bold text-xs flex items-center gap-1 transition cursor-pointer"
+              >
+                <CloseRoundedIcon sx={{ fontSize: 15 }} />
+                <span>{language === 'te' ? 'తీసివేయి' : language === 'hi' ? 'हटाएं' : 'Dismiss'}</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ─── 30+ DAYS OVERDUE DUE NOTIFICATION BANNER ─── */}
+        {overdue30DaysEntries.length > 0 && !dismissed30DayAlert && (
+          <div className="mx-4 lg:mx-8 mt-4 p-4 rounded-2xl bg-gradient-to-r from-amber-950/90 via-rose-950/85 to-[#120b0d]/95 border border-amber-400/40 backdrop-blur-2xl shadow-[0_12px_36px_rgba(245,158,11,0.18)] flex flex-col md:flex-row items-start md:items-center justify-between gap-3 animate-in slide-in-from-top-3 duration-300">
+            <div className="flex items-start sm:items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center shrink-0">
+                <WarningAmberRoundedIcon sx={{ fontSize: 22 }} className="text-amber-300 animate-pulse" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-xs font-black uppercase tracking-wider text-amber-200">
+                    {language === 'te'
+                      ? '30+ రోజుల పెండింగ్ బాకీ నోటిఫికేషన్'
+                      : language === 'hi'
+                      ? '30+ दिन बकाया रिमाइंडर'
+                      : '30+ Days Overdue Due Alert'}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/30 text-[10px] font-black text-amber-200">
+                    {overdue30DaysEntries.length} {overdue30DaysEntries.length === 1 ? 'Due' : 'Dues'} • {formatINR(overdue30DaysTotal)}
+                  </span>
+                </div>
+                <p className="text-xs text-white/85 font-medium mt-1 leading-snug">
+                  {language === 'te'
+                    ? `${overdue30DaysEntries[0]?.partyName || 'Customer'} మరియు ఇతరుల నుండి ${formatINR(overdue30DaysTotal)} 30 రోజులకు పైగా పెండింగ్‌లో ఉంది.`
+                    : language === 'hi'
+                    ? `${overdue30DaysEntries[0]?.partyName || 'Customer'} व अन्य के ${formatINR(overdue30DaysTotal)} पिछले 30+ दिनों से बकाया हैं।`
+                    : `${overdue30DaysEntries[0]?.partyName || 'Customer'}${overdue30DaysEntries.length > 1 ? ` & ${overdue30DaysEntries.length - 1} more` : ''} have pending dues of ${formatINR(overdue30DaysTotal)} for 30+ days.`}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0 self-end md:self-center flex-wrap">
+              {overdue30DaysEntries[0] && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedUpiEntry(overdue30DaysEntries[0])}
+                  className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#25D366] hover:bg-[#22c35e] text-black font-black text-xs flex items-center gap-1.5 shadow-md active:scale-95 transition cursor-pointer"
+                >
+                  <WhatsAppIcon sx={{ fontSize: 15 }} />
+                  <span>{language === 'te' ? 'రిమైండర్ పంపండి' : language === 'hi' ? 'व्हाट्सएप भेजें' : 'Remind Now'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  const msg =
+                    language === 'te'
+                      ? `${overdue30DaysEntries.length} ఖాతాలలో మొత్తం ${overdue30DaysTotal} రూపాయలు 30 రోజులకు పైగా బాకీ ఉంది.`
+                      : language === 'en'
+                      ? `Alert: ${overdue30DaysEntries.length} dues totaling ${overdue30DaysTotal} rupees have been pending for over 30 days.`
+                      : `Alart: ${overdue30DaysEntries.length} khato me kul ${overdue30DaysTotal} rupaye 30 din se zyada se baaki hain.`;
+                  speakText(msg, language);
+                }}
+                className="min-h-[38px] px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white font-bold text-xs flex items-center gap-1.5 transition cursor-pointer"
+              >
+                <VolumeUpRoundedIcon sx={{ fontSize: 15 }} />
+                <span>{language === 'te' ? 'వినండి' : language === 'hi' ? 'सुनें' : 'Speak'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setDismissed30DayAlert(true)}
+                className="min-h-[38px] px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/15 border border-white/15 text-white/75 hover:text-white font-bold text-xs flex items-center gap-1 transition cursor-pointer"
               >
                 <CloseRoundedIcon sx={{ fontSize: 15 }} />
                 <span>{language === 'te' ? 'తీసివేయి' : language === 'hi' ? 'हटाएं' : 'Dismiss'}</span>
@@ -1662,9 +1778,34 @@ export default function Dashboard() {
 
               {/* Transactions List */}
               {filteredEntries.length === 0 ? (
-                <div className="p-8 text-center text-white/60">
-                  <p className="text-sm font-bold">No entries found for this category</p>
-                  <p className="text-xs mt-1">Use the Voice Studio or speak to add transactions instantly.</p>
+                <div className="p-8 sm:p-10 text-center text-white/70 space-y-3 rounded-2xl bg-white/[0.03] border border-white/10">
+                  <div className="w-12 h-12 rounded-2xl bg-white/10 border border-white/15 mx-auto flex items-center justify-center">
+                    <MicRoundedIcon sx={{ fontSize: 24 }} className="text-white/80" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-bold text-white">
+                      {language === 'te'
+                        ? 'ఈ కేటగిరీలో లావాదేవీలు లేవు'
+                        : language === 'hi'
+                        ? 'इस श्रेणी में कोई हिसाब नहीं मिला'
+                        : 'No entries found for this category'}
+                    </p>
+                    <p className="text-xs text-white/60 mt-1">
+                      {language === 'te'
+                        ? 'వాయిస్ ద్వారా కొత్త లావాదేవీని సెకన్లలో నమోదు చేయండి.'
+                        : language === 'hi'
+                        ? 'माइक दबाकर बोलें और तुरंत नया हिसाब दर्ज करें।'
+                        : 'Tap below and speak naturally to record a transaction in seconds.'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowVoicePage(true)}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white text-black font-black text-xs shadow-lg hover:bg-white/90 active:scale-95 transition cursor-pointer"
+                  >
+                    <MicRoundedIcon sx={{ fontSize: 16 }} />
+                    <span>{language === 'te' ? 'వాయిస్‌తో నమోదు చేయండి' : language === 'hi' ? 'बोलकर दर्ज करें' : 'Record by Voice'}</span>
+                  </button>
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -1672,13 +1813,20 @@ export default function Dashboard() {
                     const isCredit = entry.kind === 'credit_given' || entry.category === 'customer_credit';
                     const isPlus = isCredit && entry.category !== 'customer_payable';
                     const remaining = entry.amount - entry.paidAmount;
+                    const entryMs = new Date(entry.entryDate || entry.createdAt).getTime();
+                    const daysOld = !Number.isNaN(entryMs)
+                      ? Math.floor((nowMs - entryMs) / (1000 * 60 * 60 * 24))
+                      : 0;
+                    const isOverdue30 = entry.status !== 'settled' && remaining > 0 && daysOld >= 30 && (entry.kind === 'credit_given' || entry.kind === 'borrowed');
 
                     return (
                       <div
                         key={entry.id}
-                        className="p-4 rounded-2xl glass-surface border border-white/15 flex items-center justify-between hover:scale-[1.005] transition"
+                        className={`p-4 rounded-2xl glass-surface border flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:scale-[1.003] transition ${
+                          isOverdue30 ? 'border-amber-400/40 bg-amber-950/10' : 'border-white/15'
+                        }`}
                       >
-                        <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
                           <div
                             className={`w-11 h-11 rounded-2xl flex items-center justify-center font-black text-sm shadow-md shrink-0 border ${
                               isPlus
@@ -1688,7 +1836,7 @@ export default function Dashboard() {
                           >
                             {isPlus ? '+' : '-'}
                           </div>
-                          <div>
+                          <div className="min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">
                               {/* Exact requested format: [Person Name] +100 or [Person Name] -100 */}
                               <span
@@ -1705,15 +1853,20 @@ export default function Dashboard() {
                                   ? 'Customer Dena'
                                   : entry.category?.replace('_', ' ') || entry.kind}
                               </span>
+                              {isOverdue30 && (
+                                <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/40">
+                                  {daysOld}d Overdue
+                                </span>
+                              )}
                             </div>
-                            <p className="text-xs text-white/70 mt-1">
+                            <p className="text-xs text-white/70 mt-1 truncate">
                               {entry.item ? `${entry.item} • ` : ''}
                               {formatDate(entry.entryDate || entry.createdAt)}
                             </p>
                           </div>
                         </div>
 
-                        <div className="text-right flex flex-col items-end">
+                        <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2 pt-2 sm:pt-0 border-t sm:border-t-0 border-white/10">
                           <span
                             className={`font-num font-black text-base ${
                               isPlus ? 'text-emerald-400' : 'text-rose-400'
@@ -1721,12 +1874,12 @@ export default function Dashboard() {
                           >
                             {isPlus ? '+' : '-'}{formatINR(remaining)}
                           </span>
-                          <div className="flex items-center gap-1.5 mt-1.5">
+                          <div className="flex items-center gap-1.5 flex-wrap justify-end">
                             {isCredit && (
                               <>
                                 <button
                                   onClick={() => setSelectedUpiEntry(entry)}
-                                  className="px-2.5 py-1 rounded-full bg-[#25D366] text-black font-extrabold text-[11px] shadow-sm active:scale-95 transition flex items-center gap-1 cursor-pointer"
+                                  className="min-h-[34px] px-3 py-1 rounded-full bg-[#25D366] text-black font-extrabold text-[11px] shadow-sm active:scale-95 transition flex items-center gap-1 cursor-pointer"
                                   title="Send UPI Link via WhatsApp"
                                 >
                                   <WhatsAppIcon sx={{ fontSize: 13 }} />
@@ -1734,7 +1887,7 @@ export default function Dashboard() {
                                 </button>
                                 <button
                                   onClick={() => setSelectedUpiEntry(entry)}
-                                  className="px-2.5 py-1 rounded-full bg-white text-black font-extrabold text-[11px] shadow-sm active:scale-95 transition cursor-pointer"
+                                  className="min-h-[34px] px-3 py-1 rounded-full bg-white text-black font-extrabold text-[11px] shadow-sm active:scale-95 transition cursor-pointer"
                                 >
                                   UPI
                                 </button>
@@ -1749,7 +1902,7 @@ export default function Dashboard() {
                                 });
                                 setShowVoicePage(true);
                               }}
-                              className="px-3 py-1 rounded-full glass-icon-fade text-white font-bold text-xs hover:bg-white/20 transition active:scale-95"
+                              className="min-h-[34px] px-3 py-1 rounded-full glass-icon-fade text-white font-bold text-xs hover:bg-white/20 transition active:scale-95 cursor-pointer"
                             >
                               Clear
                             </button>

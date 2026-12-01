@@ -92,7 +92,7 @@ export default function VoiceRecordingPage({
       ? JSON.parse(localStorage.getItem('chai_tapri_dev_user') || '{}')?.uid || 'demo_user'
       : 'demo_user');
   const [stage, setStage] = useState<
-    'recording' | 'processing' | 'asking_confirmation' | 'settling_inquiry' | 'settling_date_inquiry' | 'saved' | 'cancelled'
+    'recording' | 'processing' | 'asking_confirmation' | 'settling_inquiry' | 'settling_date_inquiry' | 'saved' | 'cancelled' | 'error'
   >(initialPartyToClear ? 'settling_inquiry' : 'recording');
   const [confirmStatusText, setConfirmStatusText] = useState<string>('');
   const [settlingParty, setSettlingParty] = useState(initialPartyToClear?.partyName || '');
@@ -108,7 +108,7 @@ export default function VoiceRecordingPage({
   const [parsedCommand, setParsedCommand] = useState<ParsedVoiceCommand | null>(null);
 
   // Pass autoSpeak: false so readback does not clash with the unified confirmation question
-  const { voiceState, liveTranscript, startRecording, stopRecording, reset } = useVoice(language, { autoSpeak: false });
+  const { voiceState, liveTranscript, audioLevel, isSpeechDetected, startRecording, stopRecording, reset } = useVoice(language, { autoSpeak: false });
   const langConfig = LANGUAGES[language] || LANGUAGES.hi;
 
   const confirmRecognitionRef = useRef<SpeechRecognitionInstance | null>(null);
@@ -723,10 +723,12 @@ export default function VoiceRecordingPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialPartyToClear, startRecording, reset, cleanupConfirmationRecognizer]);
 
-  // Track parsed result when voice processing completes
+  // Track parsed result or error when voice processing completes
   useEffect(() => {
     if (voiceState.status === 'processing') {
       setTimeout(() => setStage((prev) => (prev !== 'processing' ? 'processing' : prev)), 0);
+    } else if (voiceState.status === 'error') {
+      setTimeout(() => setStage('error'), 0);
     } else if (voiceState.status === 'confirming' && voiceState.parsed && !isPromptingRef.current) {
       isPromptingRef.current = true;
       const parsedCmd = voiceState.parsed;
@@ -829,17 +831,89 @@ export default function VoiceRecordingPage({
               />
             </div>
 
-            <div className="relative z-10 w-28 h-28 md:w-36 md:h-36 rounded-full glass-surface border-2 border-white/70 flex flex-col items-center justify-center shadow-[0_0_70px_rgba(255,255,255,0.45)] backdrop-blur-xl">
+            <div
+              className={`relative z-10 w-28 h-28 md:w-36 md:h-36 rounded-full glass-surface border-2 flex flex-col items-center justify-center backdrop-blur-xl transition-all duration-100 ${
+                stage === 'recording' && isSpeechDetected
+                  ? 'border-emerald-400 shadow-[0_0_70px_rgba(16,185,129,0.55)]'
+                  : 'border-white/70 shadow-[0_0_70px_rgba(255,255,255,0.45)]'
+              }`}
+              style={{
+                transform:
+                  stage === 'recording'
+                    ? `scale(${1 + Math.min(0.22, (audioLevel / 100) * 0.22)})`
+                    : 'scale(1)',
+              }}
+            >
               <div className="flex items-center gap-1.5 h-8 md:h-10 mb-1">
-                <span className="waveform-bar-bw w-1.5 md:w-2 rounded-full bg-white" />
-                <span className="waveform-bar-bw w-1.5 md:w-2 rounded-full bg-white" />
-                <span className="waveform-bar-bw w-1.5 md:w-2 rounded-full bg-white" />
-                <span className="waveform-bar-bw w-1.5 md:w-2 rounded-full bg-white" />
-                <span className="waveform-bar-bw w-1.5 md:w-2 rounded-full bg-white" />
-                <span className="waveform-bar-bw w-1.5 md:w-2 rounded-full bg-white" />
-                <span className="waveform-bar-bw w-1.5 md:w-2 rounded-full bg-white" />
+                {[0.5, 0.85, 1, 0.75, 1, 0.85, 0.5].map((mult, idx) => (
+                  <span
+                    key={idx}
+                    className={`w-1.5 md:w-2 rounded-full transition-all duration-75 ${
+                      stage === 'recording' && isSpeechDetected ? 'bg-emerald-300' : 'bg-white'
+                    }`}
+                    style={{
+                      height:
+                        stage === 'recording'
+                          ? `${Math.max(8, Math.min(36, 8 + (audioLevel / 100) * 28 * mult))}px`
+                          : undefined,
+                    }}
+                  />
+                ))}
               </div>
-              <MicRoundedIcon sx={{ fontSize: 24 }} className="text-white" />
+              <MicRoundedIcon
+                sx={{ fontSize: 24 }}
+                className={stage === 'recording' && isSpeechDetected ? 'text-emerald-300' : 'text-white'}
+              />
+            </div>
+            {stage === 'processing' && (
+              <div className="absolute -bottom-6 px-3.5 py-1 rounded-full bg-white/10 border border-white/20 text-xs font-bold text-white/90 animate-pulse">
+                {language === 'te' ? 'ప్రాసెస్ చేస్తోంది...' : language === 'en' ? 'Understanding your voice...' : 'Awaaz samajh rahe hain...'}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Phase 2b: Clear Error / Retry State (prevents stuck spinner) */}
+        {stage === 'error' && (
+          <div className="w-full max-w-sm md:max-w-md glass-surface rounded-3xl p-6 border border-rose-500/35 shadow-2xl animate-in zoom-in-95 text-center space-y-4">
+            <div className="w-16 h-16 rounded-full bg-rose-500/20 border border-rose-400/40 mx-auto flex items-center justify-center">
+              <WarningAmberRoundedIcon sx={{ fontSize: 32 }} className="text-rose-300" />
+            </div>
+            <div className="space-y-1">
+              <h3 className="text-base font-black text-white">
+                {language === 'te' ? 'వాయిస్ సరిగా వినపడలేదు' : language === 'en' ? 'Could Not Catch That' : 'Awaaz Saaf Nahi Aayi'}
+              </h3>
+              <p className="text-xs text-white/75 font-medium leading-relaxed">
+                {voiceState.status === 'error'
+                  ? voiceState.error
+                  : language === 'te'
+                  ? 'దయచేసి మైక్ దగ్గరగా ఉండి స్పష్టంగా మాట్లాడండి.'
+                  : language === 'en'
+                  ? 'Please speak clearly close to your mic and tap retry.'
+                  : 'Kripya mic ke paas saaf bolein aur dobara try karein.'}
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-3 pt-1">
+              <button
+                type="button"
+                onClick={onClose}
+                className="min-h-[48px] py-3 px-4 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/20 text-white font-bold text-sm transition active:scale-95 cursor-pointer"
+              >
+                {language === 'te' ? 'మూసివేయి' : language === 'en' ? 'Close' : 'Band Karein'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  isPromptingRef.current = false;
+                  reset();
+                  setStage('recording');
+                  startRecording();
+                }}
+                className="min-h-[48px] py-3 px-4 rounded-2xl bg-white text-black font-black text-sm flex items-center justify-center gap-1.5 shadow-lg transition active:scale-95 cursor-pointer"
+              >
+                <ReplayRoundedIcon sx={{ fontSize: 18 }} />
+                <span>{language === 'te' ? 'మళ్ళీ మాట్లాడండి' : language === 'en' ? 'Retry Mic' : 'Dobara Bolein'}</span>
+              </button>
             </div>
           </div>
         )}
@@ -1172,15 +1246,29 @@ export default function VoiceRecordingPage({
       <div className="w-full max-w-md md:max-w-xl lg:max-w-2xl mx-auto space-y-3 z-20">
         <div className="glass-surface rounded-3xl p-4 md:p-5 border border-white/20 shadow-2xl backdrop-blur-2xl">
           <div className="flex items-center justify-between mb-2 pb-2 border-b border-white/10">
-            <span className="text-[11px] font-bold text-white/80 uppercase tracking-wider flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-white animate-ping" />
+            <span className="text-[11px] font-bold text-white/85 uppercase tracking-wider flex items-center gap-1.5">
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  stage === 'recording' && isSpeechDetected
+                    ? 'bg-emerald-400 animate-ping'
+                    : 'bg-white animate-ping'
+                }`}
+              />
               <span>
                 {stage === 'asking_confirmation' || stage === 'settling_inquiry' || stage === 'settling_date_inquiry'
                   ? 'Voice Reply'
+                  : stage === 'recording' && isSpeechDetected
+                  ? language === 'te'
+                    ? 'వాయిస్ గుర్తించబడింది...'
+                    : language === 'en'
+                    ? 'Voice Detected'
+                    : 'Awaaz Sunayi De Rahi Hai'
                   : langConfig.listeningText}
               </span>
             </span>
-            <span className="text-[10px] text-white/60 font-semibold">Live Speech Recognition</span>
+            <span className="text-[10px] text-white/60 font-semibold">
+              {stage === 'recording' ? `Mic ${audioLevel > 10 ? 'Active' : 'Ready'}` : 'Live Speech Recognition'}
+            </span>
           </div>
 
           <div className="min-h-[60px] md:min-h-[70px] flex items-center justify-center p-3.5 rounded-2xl bg-white/5 border border-white/10">
