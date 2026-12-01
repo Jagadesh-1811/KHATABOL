@@ -34,14 +34,6 @@ Presented for Official Submission by **Team STACKS**
 
 </div>
 
-## Submission Deliverables
-
-| Deliverable | Description | Link |
-| :--- | :--- | :--- |
-| **3-Minute Video Script** | Exact 180-second, word-for-word, 7-scene product demo script with visual cues | [VIDEO_SCRIPT.md](./VIDEO_SCRIPT.md) |
-| **Presentation Slides** | Complete 13-slide competition presentation deck with slide-by-slide visuals and speaker notes | [PPT_SLIDES.md](./PPT_SLIDES.md) |
-| **Docker Quick Start** | Production multi-stage Dockerfile and 1-command startup instructions | [DOCKER.md](./DOCKER.md) |
-| **Developer Setup** | Step-by-step local environment and Firebase configuration guide | [SETUP.md](./SETUP.md) |
 
 ---
 
